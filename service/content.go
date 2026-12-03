@@ -2,7 +2,7 @@
 
 package service
 
-import fallbackdomain "github.com/MalenkiySolovey/solovey-component-fallback-html/domain"
+import fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
 
 // Content binds only Fallback-owned site assets, immutable publications and
 // reconstructable template packages. The Backend validates every stored path

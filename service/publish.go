@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	fallbackdomain "github.com/MalenkiySolovey/solovey-component-fallback-html/domain"
-	hostresources "github.com/MalenkiySolovey/solovey-host/componenthost/resources"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
 type PublishResult struct {

@@ -4,28 +4,57 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
+import {catalogURL, readProjection, updateCatalogLiteral} from './catalog-source.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 assert.equal(process.env.GOWORK,'off','qualification requires GOWORK=off')
 assert.ok((process.env.GOFLAGS??'').split(/\s+/).every(flag=>!flag||flag==='-mod=readonly'),'source qualification rejects Go flag substitution')
+const references=readProjection()
+const own=references['component-fallback-html.module'],host=references['host.module']
+assert.match(own,/^github\.com\/[A-Za-z0-9-]+\/solovey-component-fallback-html$/)
+assert.match(host,/^github\.com\/[A-Za-z0-9-]+\/solovey-host$/)
 const mod=JSON.parse(execFileSync('go',['mod','edit','-json'],{cwd:root,encoding:'utf8'}))
-assert.equal(mod.Module.Path,'github.com/MalenkiySolovey/solovey-component-fallback-html')
+assert.equal(mod.Module.Path,own)
 assert.ok(!(mod.Replace??[]).length,'source module replacements are forbidden')
-assert.deepEqual(Object.fromEntries((mod.Require??[]).map(item=>[item.Path,item.Version])),{'github.com/MalenkiySolovey/solovey-host':'v0.4.0','golang.org/x/net':'v0.62.0'},'unreviewed source module requirements')
+assert.deepEqual(Object.fromEntries((mod.Require??[]).map(item=>[item.Path,item.Version])),{[host]:'v0.12.10','golang.org/x/net':'v0.62.0'},'unreviewed source module requirements')
 const source=JSON.parse(fs.readFileSync(path.join(root,'SOURCE_PROVENANCE.json')))
 assert.equal(source.component,'fallback-html')
 assert.equal(source.originalCommit,'04bb0c72a779d89b1763885743ac048db8dd1241')
 assert.equal(createHash('sha256').update(fs.readFileSync(path.join(root,'LICENSE'))).digest('hex'),source.licenseSHA256,'original license changed')
 execFileSync('git',['merge-base','--is-ancestor',source.filteredHistoryCommit,'HEAD'],{cwd:root,stdio:'pipe'})
+const originalRepo=new URL(source.originalRepository)
+assert.equal(originalRepo.origin,'https://github.com')
+const originalOwner=/^\/([A-Za-z0-9-]+)\/solovey-ui$/.exec(originalRepo.pathname)?.[1]
+assert.ok(originalOwner,'Invalid original source attribution')
+const projectedModules=new Set([own,host])
+const catalogSource='service/remote_templates.go'
+const activeCatalog=catalogURL(references['fallback-pages.raw'])
+const originalCatalog=catalogURL(`https://raw.githubusercontent.com/${originalOwner}/solovey-fallback-pages`)
+function originalBytes(name) {
+ const bytes=fs.readFileSync(path.join(root,name))
+ if(!name.endsWith('.go'))return bytes
+ let text=bytes.toString('utf8').replace(/(^[ \t]*(?:import[ \t]+)?(?:[.\w]+[ \t]+)?")(github\.com\/[A-Za-z0-9-]+\/solovey-[a-z0-9-]+)(?=\/|")/gm,
+  (match,leading,module)=>projectedModules.has(module)?leading+`github.com/${originalOwner}/${module.split('/')[2]}`:match)
+ if(name===catalogSource) {
+  assert.equal(updateCatalogLiteral(text,activeCatalog),text,'Stale catalog default; run node scripts/catalog-source.mjs --write')
+  text=updateCatalogLiteral(text,originalCatalog)
+ }
+ if(name==='service/source_algorithms_test.go') {
+  const testInput='resolveRemoteTemplateURL(defaultRemoteTemplateCatalogURL,'
+  assert.equal(text.split(testInput).length-1,2,'Expected two scoped catalog test inputs')
+  text=text.replaceAll(testInput,`resolveRemoteTemplateURL(${JSON.stringify(originalCatalog)},`)
+ }
+ return Buffer.from(text)
+}
 for(const record of source.files) {
  assert.ok(record.destination&&!record.destination.includes('..')&&!path.isAbsolute(record.destination))
- assert.equal(createHash('sha256').update(fs.readFileSync(path.join(root,record.destination))).digest('hex'),record.destinationSHA256,`mapped source drift: ${record.destination}`)
+ assert.equal(createHash('sha256').update(originalBytes(record.destination)).digest('hex'),record.destinationSHA256,`mapped source drift: ${record.destination}`)
 }
-for(const [name,expected] of Object.entries(source.authoredFiles??{}))assert.equal(createHash('sha256').update(fs.readFileSync(path.join(root,name))).digest('hex'),expected,`authored source drift: ${name}`)
+for(const [name,expected] of Object.entries(source.authoredFiles??{}))assert.equal(createHash('sha256').update(originalBytes(name)).digest('hex'),expected,`authored source drift: ${name}`)
 const output=execFileSync('go',['list','-deps','-test','-json','./...'],{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024})
 const packages=(output.match(/^{[\s\S]*?^}/gm)??[]).map(JSON.parse)
 assert.ok(packages.length>0)
-const allowed=new Set(['github.com/MalenkiySolovey/solovey-component-fallback-html','github.com/MalenkiySolovey/solovey-host','golang.org/x/net'])
+const allowed=new Set([own,host,'golang.org/x/net'])
 for(const pkg of packages)if(pkg.Module){assert.ok(allowed.has(pkg.Module.Path),`unapproved source dependency ${pkg.ImportPath}`);assert.ok(!pkg.Module.Replace,'source module substitution')}
 const walk=directory=>fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>entry.name==='node_modules'||entry.name.startsWith('.')?[]:entry.isDirectory()?walk(path.join(directory,entry.name)):[path.join(directory,entry.name)])
 for(const filename of walk(root).filter(name=>/\.(go|ts|vue)$/.test(name))) {
@@ -34,7 +63,7 @@ for(const filename of walk(root).filter(name=>/\.(go|ts|vue)$/.test(name))) {
   assert.ok(!new RegExp('"(?:os(?:/[^"]*)?|syscall|unsafe|database/[^"]*|io/fs|gorm[.]io/[^"]*)"').test(text),`Backend authority import in ${filename}`)
   assert.ok(!/\b(?:net\.(?:Listen|ListenPacket|Dial|DialTimeout)|http\.(?:ListenAndServe|Serve|DefaultClient|DefaultTransport|Get|Post))\b/.test(text),`unowned listener or outbound client in ${filename}`)
  }
- assert.ok(!text.includes('github.com/MalenkiySolovey/solovey-ui/'),`Panel dependency ${filename}`)
+ assert.ok(!/github\.com\/[^/]+\/solovey-ui\//i.test(text),`Panel dependency ${filename}`)
  assert.ok(!/from\s+['"]@\//.test(text),`private UI import ${filename}`)
  assert.ok(!/\b(?:M[026][A-C]?|R7|Wave|Phase|Goal)[-_]\w+/.test(text),`development-stage identifier ${filename}`)
 }

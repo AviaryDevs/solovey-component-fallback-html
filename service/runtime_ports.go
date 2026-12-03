@@ -4,8 +4,8 @@ package service
 
 import (
 	"context"
-	fallbackdomain "github.com/MalenkiySolovey/solovey-component-fallback-html/domain"
-	"github.com/MalenkiySolovey/solovey-host/componenthost/publicsurface"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	"github.com/AviaryDevs/solovey-host/componenthost/publicsurface"
 	"net/http"
 	"time"
 )

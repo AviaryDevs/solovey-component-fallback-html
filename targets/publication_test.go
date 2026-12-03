@@ -3,8 +3,8 @@
 package targets
 
 import (
-	fallbackdomain "github.com/MalenkiySolovey/solovey-component-fallback-html/domain"
-	"github.com/MalenkiySolovey/solovey-host/componenthost/resources"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	"github.com/AviaryDevs/solovey-host/componenthost/resources"
 	"testing"
 )
 

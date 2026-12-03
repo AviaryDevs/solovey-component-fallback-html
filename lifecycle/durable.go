@@ -9,7 +9,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/MalenkiySolovey/solovey-host/componenthost/durable"
+	"github.com/AviaryDevs/solovey-host/componenthost/durable"
 )
 
 type Owner struct{}

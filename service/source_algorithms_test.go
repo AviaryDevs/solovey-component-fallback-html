@@ -46,10 +46,10 @@ func legacySelfStealPayload() json.RawMessage {
 }
 
 func TestRemoteTemplateURLStaysOnCatalogHost(t *testing.T) {
-	if _, err := resolveRemoteTemplateURL("https://raw.githubusercontent.com/MalenkiySolovey/solovey-fallback-pages/main/templates/catalog.json", "https://example.com/template/manifest.json"); err == nil {
+	if _, err := resolveRemoteTemplateURL(defaultRemoteTemplateCatalogURL, "https://example.com/template/manifest.json"); err == nil {
 		t.Fatalf("absolute cross-host remote template URL should be rejected")
 	}
-	resolved, err := resolveRemoteTemplateURL("https://raw.githubusercontent.com/MalenkiySolovey/solovey-fallback-pages/main/templates/catalog.json", "webmail-workspace/manifest.json")
+	resolved, err := resolveRemoteTemplateURL(defaultRemoteTemplateCatalogURL, "webmail-workspace/manifest.json")
 	if err != nil {
 		t.Fatalf("same-host relative template URL: %v", err)
 	}

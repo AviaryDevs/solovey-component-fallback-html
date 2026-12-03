@@ -20,11 +20,11 @@ import (
 	"strings"
 	"time"
 
-	fallbackdomain "github.com/MalenkiySolovey/solovey-component-fallback-html/domain"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
 )
 
 const (
-	defaultRemoteTemplateCatalogURL = "https://raw.githubusercontent.com/MalenkiySolovey/solovey-fallback-pages/main/templates/catalog.json"
+	defaultRemoteTemplateCatalogURL = "https://raw.githubusercontent.com/AviaryDevs/solovey-fallback-pages/main/templates/catalog.json"
 	remoteTemplateHTTPTimeout       = 15 * time.Second
 	maxRemoteTemplateFileBytes      = 1024 * 1024
 	maxRemoteCatalogTemplates       = 128
