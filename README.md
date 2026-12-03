@@ -1,5 +1,10 @@
 # Solovey Fallback Sites
 
+The default template catalog address is compiled from the reviewed source
+projection. After regenerating the projection, run
+`node scripts/catalog-source.mjs --write` and review the single Go literal.
+An explicitly configured catalog URL continues to take precedence.
+
 Fallback Sites provides passive public websites, templates, draft editing, validated assets, immutable publication archives, rollback, redirects and runtime health for Solovey UI. It is an in-process component with ID `fallback-html`, disabled by default.
 
 The Go module owns the feature models and algorithms, publication rendering and integrity checks, request handling, bounded drain, generation fencing and durable lifecycle sequencing. Integration supplies typed `service.Store`, `service.Content`, `service.HostFacts`, `service.HTTPServing` and public-surface adapters. Solovey Backend retains authentication, database transactions, resource reservations, certificates, sockets, trusted client addresses, request limits and backup/restore authority. Construct the feature with `service.New` and compose one `service.Runtime` through `service.NewRuntime`.

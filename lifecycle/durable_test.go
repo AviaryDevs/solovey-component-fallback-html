@@ -4,8 +4,8 @@ package lifecycle
 
 import (
 	"context"
-	"github.com/MalenkiySolovey/solovey-host/componenthost/durable"
-	"github.com/MalenkiySolovey/solovey-host/hostref"
+	"github.com/AviaryDevs/solovey-host/componenthost/durable"
+	"github.com/AviaryDevs/solovey-host/hostref"
 	"testing"
 	"time"
 )

@@ -4,7 +4,7 @@ package service
 
 import (
 	"context"
-	hostresources "github.com/MalenkiySolovey/solovey-host/componenthost/resources"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
 // HTTPHostFacts reports existing transient port and configured TLS facts.

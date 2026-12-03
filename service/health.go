@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	"github.com/MalenkiySolovey/solovey-host/componenthost/publicsurface"
+	"github.com/AviaryDevs/solovey-host/componenthost/publicsurface"
 )
 
 type RuntimeHealth struct {

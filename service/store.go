@@ -5,7 +5,7 @@ package service
 import (
 	"context"
 	"errors"
-	fallbackdomain "github.com/MalenkiySolovey/solovey-component-fallback-html/domain"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
 )
 
 var ErrRecordNotFound = errors.New("fallback-html record not found")

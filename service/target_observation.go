@@ -6,9 +6,9 @@ import (
 	"context"
 	"fmt"
 
-	fallbackdomain "github.com/MalenkiySolovey/solovey-component-fallback-html/domain"
-	componenthealth "github.com/MalenkiySolovey/solovey-host/componenthost/health"
-	hostresources "github.com/MalenkiySolovey/solovey-host/componenthost/resources"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	componenthealth "github.com/AviaryDevs/solovey-host/componenthost/health"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
 // TargetObservationRequest binds a read to the configured owner resource and

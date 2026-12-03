@@ -10,7 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	fallbackdomain "github.com/MalenkiySolovey/solovey-component-fallback-html/domain"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
 	"io"
 	"path/filepath"
 	"strings"

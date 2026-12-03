@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	fallbackdomain "github.com/MalenkiySolovey/solovey-component-fallback-html/domain"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
 )
 
 type Service struct {
