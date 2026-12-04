@@ -4,7 +4,7 @@
     "component-fallback-html.module": "github.com/AviaryDevs/solovey-component-fallback-html",
     "fallback-pages.raw": "https://raw.githubusercontent.com/AviaryDevs/solovey-fallback-pages",
     "host.module": "github.com/AviaryDevs/solovey-host",
-    "product.fixtureRepository": "MalenkiySolovey/solovey-ui"
+    "product.fixtureRepository": "AviaryDevs/solovey-ui"
   },
-  "registryProjectionSHA256": "38e05626745225358a9903274cbc00cadb6ad972f21762fa87f6121f39b72c37"
+  "registryProjectionSHA256": "116e23bbfa1694d36776aadedbb855ecfef37775ddc70da751701fc5622ded85"
 }
