@@ -9,46 +9,68 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	configstorage "github.com/AviaryDevs/solovey-ui/config/storage"
 )
 
-func storageRoot() string {
-	return filepath.Join(configstorage.GetDBFolderPath(), "fallback-html")
+// FileStorage identifies the two component-owned filesystem roots. The panel
+// supplies these roots after resolving its existing configuration paths.
+type FileStorage struct {
+	StorageRoot       string
+	TemplateCacheRoot string
 }
 
-func publishRoot(siteID uint, version string) string {
-	return filepath.Join(storageRoot(), "publishes", "site-"+uintString(siteID), version)
+// FileContent implements Content while keeping all path and rename authority
+// inside the Fallback component. It does not know about a database or settings.
+type FileContent struct {
+	paths FileStorage
 }
 
-func assetRoot(siteID uint) string {
-	return filepath.Join(storageRoot(), "assets", "site-"+uintString(siteID))
+var _ Content = (*FileContent)(nil)
+
+// NewFileContent binds file operations to host-selected roots without touching disk.
+func NewFileContent(paths FileStorage) *FileContent {
+	if strings.TrimSpace(paths.StorageRoot) == "" {
+		panic("fallback-html storage root is required")
+	}
+	if strings.TrimSpace(paths.TemplateCacheRoot) == "" {
+		paths.TemplateCacheRoot = filepath.Join(paths.StorageRoot, "templates")
+	}
+	return &FileContent{paths: paths}
 }
 
-func templateRoot(templateID string) string {
-	return filepath.Join(templateCacheRoot(), safeArchiveName(templateID))
+func (c *FileContent) storageRoot() string { return c.paths.StorageRoot }
+func (c *FileContent) publishRoot(siteID uint, version string) string {
+	return filepath.Join(c.storageRoot(), "publishes", "site-"+uintString(siteID), version)
 }
 
-func templateCacheRoot() string {
-	return configstorage.CachePath(filepath.Join("fallback-html", "templates"))
+// AssetRoot returns the site-specific destination directory for logical restore.
+func (c *FileContent) AssetRoot(siteID uint) string {
+	return filepath.Join(c.storageRoot(), "assets", "site-"+uintString(siteID))
 }
+func (c *FileContent) templateRoot(templateID string) string {
+	return filepath.Join(c.templateCacheRoot(), SafeArchiveName(templateID))
+}
+func (c *FileContent) templateCacheRoot() string { return c.paths.TemplateCacheRoot }
 
-func RemoveStorage() error {
-	if templateCacheRoot() != filepath.Join(storageRoot(), "templates") {
-		if err := os.RemoveAll(templateCacheRoot()); err != nil {
+// RemoveStorage drops component-owned content and cache after host admission.
+func (c *FileContent) RemoveStorage() error {
+	if c.storageRoot() == "" {
+		return errors.New("fallback-html storage root is required")
+	}
+	if c.templateCacheRoot() != filepath.Join(c.storageRoot(), "templates") {
+		if err := os.RemoveAll(c.templateCacheRoot()); err != nil {
 			return err
 		}
 	}
-	if root := storageRoot(); root != "" {
-		return os.RemoveAll(root)
-	}
-	return nil
+	return os.RemoveAll(c.storageRoot())
 }
 
-func RemoveSiteStorage(siteID uint) error {
+func (c *FileContent) RemoveSite(siteID uint) error {
+	if c.storageRoot() == "" || siteID == 0 {
+		return errors.New("fallback-html site storage is unavailable")
+	}
 	for _, root := range []string{
-		assetRoot(siteID),
-		filepath.Join(storageRoot(), "publishes", "site-"+uintString(siteID)),
+		c.AssetRoot(siteID),
+		filepath.Join(c.storageRoot(), "publishes", "site-"+uintString(siteID)),
 	} {
 		if root == "" {
 			continue

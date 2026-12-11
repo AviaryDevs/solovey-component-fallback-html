@@ -12,7 +12,8 @@ import (
 
 // PublicationSource reads the already admitted publication from its exact
 // Backend storage generation. Candidate storage never becomes the cached live
-// source. The binding retains the Backend's socket and certificate authority.
+// source. A standalone binding acquires only the admitted publication targets,
+// with certificate settings supplied by the host.
 type PublicationSource interface {
 	LoadPublication(context.Context, uint64) (*PublicationCandidate, error)
 }

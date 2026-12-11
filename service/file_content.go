@@ -11,12 +11,8 @@ import (
 	"regexp"
 	"strings"
 
-	fallbackdomain "github.com/AviaryDevs/solovey-ui/components/fallback-html/domain"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
 )
-
-// backendContent retains the accepted owned-path checks and filesystem
-// compensation. Feature code receives only site/revision/template capabilities.
-type backendContent struct{}
 
 var templateIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,63}$")
 
@@ -32,36 +28,37 @@ func validateRelativeContentPath(name string) error {
 	}
 	return ensurePathInside("content", filepath.Join("content", filepath.FromSlash(name)))
 }
-func (backendContent) ReadAsset(a fallbackdomain.Asset) ([]byte, error) {
-	return readOwnedRegularFile(assetRoot(a.SiteID), a.FilePath)
+func (c *FileContent) ReadAsset(a fallbackdomain.Asset) ([]byte, error) {
+	return readOwnedRegularFile(c.AssetRoot(a.SiteID), a.FilePath)
 }
-func (backendContent) CreateAsset(siteID uint, name string, data []byte) (string, error) {
+func (c *FileContent) CreateAsset(siteID uint, name string, data []byte) (string, error) {
 	if siteID == 0 || name == "" || filepath.Base(name) != name || strings.ContainsAny(name, "/\\:") {
 		return "", errors.New("invalid fallback-html asset name")
 	}
-	target := filepath.Join(assetRoot(siteID), name)
-	if err := writeOwnedNewFile(assetRoot(siteID), target, data, 0o640); err != nil {
+	root := c.AssetRoot(siteID)
+	target := filepath.Join(root, name)
+	if err := writeOwnedNewFile(root, target, data, 0o640); err != nil {
 		return "", err
 	}
 	return target, nil
 }
-func (backendContent) RemoveCreatedAsset(siteID uint, target string) error {
-	if err := ensurePathInside(assetRoot(siteID), target); err != nil {
+func (c *FileContent) RemoveCreatedAsset(siteID uint, target string) error {
+	if err := ensurePathInside(c.AssetRoot(siteID), target); err != nil {
 		return err
 	}
 	return os.Remove(target)
 }
 
-type backendContentChange struct{ commit, rollback func() error }
+type fileContentChange struct{ commit, rollback func() error }
 
-func (c backendContentChange) Commit() error   { return c.commit() }
-func (c backendContentChange) Rollback() error { return c.rollback() }
-func (backendContent) StageAssetRemoval(a fallbackdomain.Asset) (ContentChange, error) {
-	staged, changed, err := stageOwnedFileRemoval(assetRoot(a.SiteID), a.FilePath)
+func (c fileContentChange) Commit() error   { return c.commit() }
+func (c fileContentChange) Rollback() error { return c.rollback() }
+func (c *FileContent) StageAssetRemoval(a fallbackdomain.Asset) (ContentChange, error) {
+	staged, changed, err := stageOwnedFileRemoval(c.AssetRoot(a.SiteID), a.FilePath)
 	if err != nil {
 		return nil, err
 	}
-	return backendContentChange{commit: func() error {
+	return fileContentChange{commit: func() error {
 		if changed {
 			return os.Remove(staged)
 		}
@@ -74,23 +71,24 @@ func (backendContent) StageAssetRemoval(a fallbackdomain.Asset) (ContentChange, 
 	}}, nil
 }
 
-type backendPublicationDraft struct {
+type filePublicationDraft struct {
+	owner  *FileContent
 	siteID uint
 	root   string
 }
 
-func (backendContent) BeginPublication(siteID uint, version string) (PublicationDraft, error) {
+func (c *FileContent) BeginPublication(siteID uint, version string) (PublicationDraft, error) {
 	if siteID == 0 || version == "" || strings.IndexFunc(version, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
 		return nil, errors.New("invalid fallback-html publication identity")
 	}
-	root := publishRoot(siteID, version)
+	root := c.publishRoot(siteID, version)
 	if err := ensureOwnedDir(root, root); err != nil {
 		return nil, err
 	}
-	return &backendPublicationDraft{siteID: siteID, root: root}, nil
+	return &filePublicationDraft{owner: c, siteID: siteID, root: root}, nil
 }
-func (d *backendPublicationDraft) RootDir() string { return d.root }
-func (d *backendPublicationDraft) WritePublicFile(publicPath string, data []byte) (string, error) {
+func (d *filePublicationDraft) RootDir() string { return d.root }
+func (d *filePublicationDraft) WritePublicFile(publicPath string, data []byte) (string, error) {
 	canonical, err := fallbackdomain.NormalizePublicPath(publicPath)
 	if err != nil || canonical != publicPath {
 		return "", errors.New("invalid fallback-html public file path")
@@ -102,15 +100,17 @@ func (d *backendPublicationDraft) WritePublicFile(publicPath string, data []byte
 	}
 	return target, nil
 }
-func (d *backendPublicationDraft) WriteArtifact(part ArtifactPart, data []byte) error {
+func (d *filePublicationDraft) WriteArtifact(part ArtifactPart, data []byte) error {
 	if !part.Valid() {
 		return errors.New("invalid fallback-html artifact part")
 	}
 	return writeOwnedNewFile(d.root, filepath.Join(d.root, string(part)), data, 0o640)
 }
-func (d *backendPublicationDraft) Discard() error { return removeOwnedPublishRoot(d.siteID, d.root) }
-func validatePublishRoot(p fallbackdomain.Publish) error {
-	base := filepath.Join(storageRoot(), "publishes", "site-"+uintString(p.SiteID))
+func (d *filePublicationDraft) Discard() error {
+	return d.owner.removeOwnedPublishRoot(d.siteID, d.root)
+}
+func (c *FileContent) validatePublishRoot(p fallbackdomain.Publish) error {
+	base := filepath.Join(c.storageRoot(), "publishes", "site-"+uintString(p.SiteID))
 	if p.SiteID == 0 || strings.TrimSpace(p.RootDir) == "" {
 		return errors.New("publication storage is unavailable")
 	}
@@ -130,50 +130,49 @@ func validatePublishRoot(p fallbackdomain.Publish) error {
 	}
 	return nil
 }
-func (backendContent) ReadPublishFile(p fallbackdomain.Publish, f fallbackdomain.PublishFile) ([]byte, error) {
+func (c *FileContent) ReadPublishFile(p fallbackdomain.Publish, f fallbackdomain.PublishFile) ([]byte, error) {
 	if p.ID == 0 || f.PublishID != p.ID {
 		return nil, errors.New("publication file does not belong to this revision")
 	}
-	if err := validatePublishRoot(p); err != nil {
+	if err := c.validatePublishRoot(p); err != nil {
 		return nil, err
 	}
 	return readOwnedRegularFile(p.RootDir, f.FilePath)
 }
-func (backendContent) ReadPublishMetadata(p fallbackdomain.Publish, part ArtifactPart) ([]byte, error) {
+func (c *FileContent) ReadPublishMetadata(p fallbackdomain.Publish, part ArtifactPart) ([]byte, error) {
 	if !part.Valid() {
 		return nil, errors.New("invalid fallback-html artifact part")
 	}
-	if err := validatePublishRoot(p); err != nil {
+	if err := c.validatePublishRoot(p); err != nil {
 		return nil, err
 	}
 	return readOwnedRegularFile(p.RootDir, filepath.Join(p.RootDir, string(part)))
 }
-func (backendContent) RemovePublication(siteID uint, root string) error {
-	return removeOwnedPublishRoot(siteID, root)
+func (c *FileContent) RemovePublication(siteID uint, root string) error {
+	return c.removeOwnedPublishRoot(siteID, root)
 }
-func (backendContent) RemoveSite(siteID uint) error { return RemoveSiteStorage(siteID) }
-func (backendContent) ReadTemplate(id, relative string) ([]byte, error) {
+func (c *FileContent) ReadTemplate(id, relative string) ([]byte, error) {
 	if err := validateTemplateID(id); err != nil {
 		return nil, err
 	}
 	if err := validateRelativeContentPath(relative); err != nil {
 		return nil, err
 	}
-	return readOwnedRegularFile(templateRoot(id), filepath.Join(templateRoot(id), filepath.FromSlash(relative)))
+	return readOwnedRegularFile(c.templateRoot(id), filepath.Join(c.templateRoot(id), filepath.FromSlash(relative)))
 }
-func (backendContent) TemplateAvailable(id string) bool {
-	return validateTemplateID(id) == nil && cachedTemplateAvailable(id)
+func (c *FileContent) TemplateAvailable(id string) bool {
+	return validateTemplateID(id) == nil && c.cachedTemplateAvailable(id)
 }
-func (backendContent) ReplaceTemplate(id string, files []TemplateFile) (ContentChange, error) {
+func (c *FileContent) ReplaceTemplate(id string, files []TemplateFile) (ContentChange, error) {
 	if err := validateTemplateID(id); err != nil {
 		return nil, err
 	}
-	root := templateRoot(id)
+	root := c.templateRoot(id)
 	parent := filepath.Dir(root)
-	if err := ensureOwnedDir(templateCacheRoot(), parent); err != nil {
+	if err := ensureOwnedDir(c.templateCacheRoot(), parent); err != nil {
 		return nil, err
 	}
-	staged, err := os.MkdirTemp(parent, "."+safeArchiveName(id)+"-download-*")
+	staged, err := os.MkdirTemp(parent, "."+SafeArchiveName(id)+"-download-*")
 	if err != nil {
 		return nil, err
 	}
@@ -196,23 +195,23 @@ func (backendContent) ReplaceTemplate(id string, files []TemplateFile) (ContentC
 		return nil, err
 	}
 	cleanup = false
-	return backendContentChange{commit: func() error {
+	return fileContentChange{commit: func() error {
 		if hadPrevious {
 			return os.RemoveAll(previous)
 		}
 		return nil
 	}, rollback: func() error { return restoreTemplateRoot(root, previous, hadPrevious) }}, nil
 }
-func (backendContent) RemoveTemplate(id string) (ContentChange, error) {
+func (c *FileContent) RemoveTemplate(id string) (ContentChange, error) {
 	if err := validateTemplateID(id); err != nil {
 		return nil, err
 	}
-	root := templateRoot(id)
+	root := c.templateRoot(id)
 	previous, hadPrevious, err := stageTemplateRoot(root)
 	if err != nil {
 		return nil, err
 	}
-	return backendContentChange{commit: func() error {
+	return fileContentChange{commit: func() error {
 		if hadPrevious {
 			return os.RemoveAll(previous)
 		}
@@ -220,10 +219,8 @@ func (backendContent) RemoveTemplate(id string) (ContentChange, error) {
 	}, rollback: func() error { return restoreTemplateRoot(root, previous, hadPrevious) }}, nil
 }
 
-var safeArchiveName = SafeArchiveName
-
-func removeOwnedPublishRoot(siteID uint, root string) error {
-	base := filepath.Join(storageRoot(), "publishes", "site-"+uintString(siteID))
+func (c *FileContent) removeOwnedPublishRoot(siteID uint, root string) error {
+	base := filepath.Join(c.storageRoot(), "publishes", "site-"+uintString(siteID))
 	baseAbs, err := filepath.Abs(base)
 	if err != nil {
 		return err
@@ -291,10 +288,10 @@ func restoreTemplateRoot(root, previousRoot string, hadPrevious bool) error {
 	return nil
 }
 
-func cachedTemplateAvailable(templateID string) bool {
-	if templateCacheRoot() == filepath.Join(storageRoot(), "templates") {
+func (c *FileContent) cachedTemplateAvailable(templateID string) bool {
+	if c.templateCacheRoot() == filepath.Join(c.storageRoot(), "templates") {
 		return true
 	}
-	info, err := os.Lstat(filepath.Join(templateRoot(templateID), "manifest.json"))
+	info, err := os.Lstat(filepath.Join(c.templateRoot(templateID), "manifest.json"))
 	return err == nil && info.Mode().IsRegular()
 }

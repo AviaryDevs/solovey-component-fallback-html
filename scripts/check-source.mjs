@@ -59,22 +59,42 @@ for(const pkg of packages)if(pkg.Module){assert.ok(allowed.has(pkg.Module.Path),
 const transfer=JSON.parse(fs.readFileSync(path.join(root,'owner-transfer.json')))
 const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
 assert.equal(transfer.version,1)
-for(const sha of [transfer.sourceCommit,transfer.filteredHistory,transfer.relocation])assert.match(sha,/^[a-f0-9]{40}$/)
-git('merge-base','--is-ancestor',transfer.filteredHistory,transfer.relocation)
-git('merge-base','--is-ancestor',transfer.relocation,'HEAD')
-for(const [original,relocated] of Object.entries(transfer.files)){
- assert.equal(git('rev-parse',transfer.filteredHistory+':'+original),git('rev-parse',transfer.relocation+':'+relocated),relocated)
+assert.equal(transfer.additionalTransfers.length,1,'expected the standalone/content transfer')
+for(const record of [transfer,...transfer.additionalTransfers]) {
+ for(const sha of [record.sourceCommit,record.filteredHistory,record.relocation])assert.match(sha,/^[a-f0-9]{40}$/)
+ git('merge-base','--is-ancestor',record.filteredHistory,record.relocation)
+ git('merge-base','--is-ancestor',record.relocation,'HEAD')
+ if(record.historyCommits!==undefined) {
+  assert.equal(record.sourceRepository,'AviaryDevs/solovey-ui')
+  assert.equal(Number(git('rev-list','--count',record.filteredHistory)),record.historyCommits)
+  const originalCommits=git('log','--format=%(trailers:key=Original-Commit,valueonly)',record.filteredHistory).split(/\r?\n/).filter(Boolean)
+  assert.equal(new Set(originalCommits).size,record.historyCommits)
+  for(const commit of originalCommits)assert.match(commit,/^AviaryDevs\/solovey-ui@[a-f0-9]{40}$/)
+ }
+ for(const [original,relocated] of Object.entries(record.files)){
+  const blob=git('rev-parse',record.filteredHistory+':'+original)
+  assert.equal(blob,git('rev-parse',record.relocation+':'+relocated),relocated)
+  if(record.historyCommits!==undefined) {
+   const mapped=source.files.find(item=>item.destination===relocated)
+   assert.equal(mapped?.source,original,relocated)
+   assert.equal(mapped?.originalBlob,blob,relocated)
+   assert.equal(mapped?.originalCommit,record.sourceCommit,relocated)
+  }
+ }
 }
 const concreteStoreFiles=new Set(['authority/store.go','repository/schema.go','repository/store.go','repository/template.go'])
+const concreteContentFiles=new Set(['service/file_content.go','service/file_storage.go'])
 const walk=directory=>fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>entry.name==='node_modules'||entry.name.startsWith('.')?[]:entry.isDirectory()?walk(path.join(directory,entry.name)):[path.join(directory,entry.name)])
 for(const filename of walk(root).filter(name=>/\.(go|ts|vue)$/.test(name))) {
  const text=fs.readFileSync(filename,'utf8')
  if(filename.endsWith('.go')&&!filename.endsWith('_test.go')) {
-  assert.ok(!new RegExp('"(?:os(?:/[^"]*)?|syscall|unsafe|database/[^"]*|io/fs)"').test(text),`Backend authority import in ${filename}`)
   const relative=path.relative(root,filename).split(path.sep).join('/')
+  assert.doesNotMatch(text,/"(?:syscall|unsafe|database\/[^"]*)"/,`Backend authority import in ${relative}`)
+  if(!concreteContentFiles.has(relative))assert.doesNotMatch(text,/"(?:os(?:\/[^"]*)?|io\/fs)"/,`filesystem access outside the Fallback content owner: ${relative}`)
   if(!concreteStoreFiles.has(relative))assert.ok(!/"gorm[.]io\/[^"]*"/.test(text),'SQL outside the component repository: '+relative)
   assert.ok(!/\bgorm[.]Open\s*\(/.test(text),'Go source must accept the admitted connection: '+relative)
-  assert.ok(!/\b(?:net\.(?:Listen|ListenPacket|Dial|DialTimeout)|http\.(?:ListenAndServe|Serve|DefaultClient|DefaultTransport|Get|Post))\b/.test(text),`unowned listener or outbound client in ${filename}`)
+  assert.doesNotMatch(text,/\b(?:net\.(?:Dial|DialTimeout)|http\.(?:DefaultClient|DefaultTransport|Get|Post))\b/,`unowned outbound client in ${relative}`)
+  if(relative!=='service/standalone_http.go')assert.doesNotMatch(text,/\b(?:net\.(?:Listen|ListenConfig|ListenPacket)|http\.(?:ListenAndServe|Serve)|tls\.LoadX509KeyPair)\b/,`listener or certificate access outside the standalone owner: ${relative}`)
  }
  assert.ok(!/github\.com\/[^/]+\/solovey-ui\//i.test(text),`Panel dependency ${filename}`)
  assert.ok(!/from\s+['"]@\//.test(text),`private UI import ${filename}`)

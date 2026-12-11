@@ -10,5 +10,23 @@
     "components/fallback-html/service/backend_store.go": "repository/store.go",
     "components/fallback-html/authority/store.go": "authority/store.go",
     "components/fallback-html/authority/store_test.go": "authority/store_test.go"
-  }
+  },
+  "additionalTransfers": [
+    {
+      "sourceRepository": "AviaryDevs/solovey-ui",
+      "sourceCommit": "c1f48af16bb42b2e437eeccb2620efc2333b8ee1",
+      "filteredHistory": "366fbb8dbaff20256a8a4dff9ea0ae98f28060b6",
+      "relocation": "55e4c43aa2a0f8ad5b375ad57da8c992c5d0ddd4",
+      "historyCommits": 8,
+      "files": {
+        "components/fallback-html/service/backend_content.go": "service/file_content.go",
+        "components/fallback-html/service/storage.go": "service/file_storage.go",
+        "components/fallback-html/service/backend_content_test.go": "service/file_content_test.go",
+        "components/fallback-html/service/backend_http.go": "service/standalone_http.go",
+        "components/fallback-html/service/backend_http_lifecycle_test.go": "service/standalone_http_test.go",
+        "components/fallback-html/service/backend_tls_facts.go": "service/standalone_tls_facts.go",
+        "components/fallback-html/service/tls_facts_test.go": "service/standalone_tls_facts_test.go"
+      }
+    }
+  ]
 }

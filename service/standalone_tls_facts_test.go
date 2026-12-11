@@ -42,10 +42,17 @@ func TestTLSKeyPairServerNameFactsComeFromCertificate(t *testing.T) {
 	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !tlsKeyPairAcceptsServerName(certFile, keyFile, "decoy.example") {
+	pair, revision, err := loadRuntimeTLSMaterial(certFile, keyFile)
+	if err != nil || revision == "" {
+		t.Fatalf("load installed TLS material: revision=%q err=%v", revision, err)
+	}
+	if !tlsCertificateAcceptsServerName(&pair, "decoy.example") {
 		t.Fatal("certificate DNS name was not accepted")
 	}
-	if tlsKeyPairAcceptsServerName(certFile, keyFile, "other.example") || tlsKeyPairAcceptsServerName(certFile, filepath.Join(dir, "missing.key"), "decoy.example") {
-		t.Fatal("unverified TLS server name or invalid key pair was accepted")
+	if tlsCertificateAcceptsServerName(&pair, "other.example") || tlsCertificateAcceptsServerName(&pair, "") {
+		t.Fatal("unverified TLS server name was accepted")
+	}
+	if _, _, err := loadRuntimeTLSMaterial(certFile, filepath.Join(dir, "missing.key")); err == nil {
+		t.Fatal("invalid key pair was accepted")
 	}
 }

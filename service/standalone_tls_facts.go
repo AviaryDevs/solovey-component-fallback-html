@@ -10,11 +10,10 @@ import (
 
 // TLS facts come from the certificate actually installed on the exact owned
 // listener; changed settings alone cannot authenticate an effective endpoint.
-
-func (h *backendHTTP) TLSAcceptsServerName(listen string, port int, serverName string) bool {
+func (h *StandaloneHTTP) TLSAcceptsServerName(listen string, port int, serverName string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	state := h.listeners[runtimeTargetKey(listen, port)]
+	state := h.listeners[RuntimeTargetKey(listen, port)]
 	return state != nil && state.ready.Load() && state.config.tls && tlsCertificateAcceptsServerName(state.config.certificate, serverName)
 }
 
@@ -24,15 +23,4 @@ func tlsCertificateAcceptsServerName(pair *tls.Certificate, serverName string) b
 	}
 	leaf, err := x509.ParseCertificate(pair.Certificate[0])
 	return err == nil && leaf.VerifyHostname(serverName) == nil
-}
-
-func tlsKeyPairAcceptsServerName(certFile, keyFile, serverName string) bool {
-	if strings.TrimSpace(certFile) == "" || strings.TrimSpace(keyFile) == "" || strings.TrimSpace(serverName) == "" {
-		return false
-	}
-	pair, err := tls.LoadX509KeyPair(certFile, keyFile)
-	if err != nil || len(pair.Certificate) == 0 {
-		return false
-	}
-	return tlsCertificateAcceptsServerName(&pair, serverName)
 }

@@ -5,8 +5,8 @@ package service
 import fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
 
 // Content binds only Fallback-owned site assets, immutable publications and
-// reconstructable template packages. The Backend validates every stored path
-// against its owning site and retains all filesystem and rename authority.
+// reconstructable template packages. FileContent validates stored paths
+// against the component roots admitted by the host.
 type Content interface {
 	ReadAsset(fallbackdomain.Asset) ([]byte, error)
 	CreateAsset(siteID uint, filename string, data []byte) (string, error)

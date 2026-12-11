@@ -2,8 +2,6 @@
 
 package service
 
-// Product composition owns listener acquisition and configured TLS material.
-// This is the same standalone HTTP owner previously embedded in Runtime.
 import (
 	"context"
 	"crypto/sha256"
@@ -21,9 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	fallbackdomain "github.com/AviaryDevs/solovey-ui/components/fallback-html/domain"
-	coreservice "github.com/AviaryDevs/solovey-ui/service"
-	"gorm.io/gorm"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
 )
 
 type standaloneTargetConfig struct {
@@ -45,30 +41,38 @@ type runtimeListener struct {
 	failure  atomic.Value // unexpected Serve error, retained until recovery
 }
 
-type backendHTTP struct {
+// StandaloneHTTP serves the targets admitted by a Fallback publication.
+type StandaloneHTTP struct {
 	mu        sync.Mutex
 	listeners map[string]*runtimeListener
 	retired   []*runtimeListener
 	handler   http.Handler
 }
 
-type backendPublicationBinding struct {
+// NewStandaloneHTTP creates an idle serving owner without opening a socket.
+func NewStandaloneHTTP(handler http.Handler) *StandaloneHTTP {
+	if handler == nil {
+		panic("fallback-html standalone handler is required")
+	}
+	return &StandaloneHTTP{listeners: map[string]*runtimeListener{}, handler: handler}
+}
+
+var _ HTTPServing = (*StandaloneHTTP)(nil)
+
+type standalonePublicationBinding struct {
 	runtime  *Runtime
-	host     *backendHTTP
+	host     *StandaloneHTTP
 	scope    HTTPBindingScope
 	desired  map[string]standaloneTargetConfig
 	consumed atomic.Bool
 }
 
-// Called under the runtime lock after the existing storage owner has read the
-// candidate targets and verified the immutable publication bytes.
-func (r *Runtime) prepareHTTPBinding(database *gorm.DB, siteID uint, revision string, targets []fallbackdomain.RuntimeTarget) (PublicationBinding, error) {
-	return r.prepareHTTPBindingAt(database, siteID, revision, targets, r.PublicationState().Generation)
-}
-
-func (r *Runtime) prepareHTTPBindingAt(database *gorm.DB, siteID uint, revision string, targets []fallbackdomain.RuntimeTarget, generation uint64) (PublicationBinding, error) {
-	host, ok := r.serving.(*backendHTTP)
-	if !ok {
+// PrepareStandaloneBinding prepares a single-use binding without opening a
+// socket. The store calls it under the runtime lock after verifying the
+// targets and publication bytes. readTLS uses the caller's admitted settings.
+func (r *Runtime) PrepareStandaloneBinding(siteID uint, revision string, targets []fallbackdomain.RuntimeTarget, generation uint64, readTLS func() (certFile, keyFile string, err error)) (PublicationBinding, error) {
+	host, ok := r.serving.(*StandaloneHTTP)
+	if !ok || host == nil {
 		return nil, errors.New("fallback-html HTTP owner is unavailable")
 	}
 	scope := HTTPBindingScope{Resource: ConfiguredTargetIdentity(siteID, fallbackdomain.RuntimeTarget{}), PublicationRevision: revision, ExpectedGeneration: generation}
@@ -83,8 +87,11 @@ func (r *Runtime) prepareHTTPBindingAt(database *gorm.DB, siteID uint, revision 
 			return nil, errors.New("fallback-html target does not belong to this publication")
 		}
 		if target.TLS && !tlsLoaded {
+			if readTLS == nil {
+				return nil, errors.New("fallback-html TLS material provider is unavailable")
+			}
 			var err error
-			certificateFile, keyFile, err = coreservice.ReadWebTLSFiles(database)
+			certificateFile, keyFile, err = readTLS()
 			if err != nil {
 				return nil, err
 			}
@@ -102,12 +109,12 @@ func (r *Runtime) prepareHTTPBindingAt(database *gorm.DB, siteID uint, revision 
 		}
 		desired[config.key] = config
 	}
-	return &backendPublicationBinding{runtime: r, host: host, scope: scope, desired: desired}, nil
+	return &standalonePublicationBinding{runtime: r, host: host, scope: scope, desired: desired}, nil
 }
 
-func (b *backendPublicationBinding) Scope() HTTPBindingScope { return b.scope }
+func (b *standalonePublicationBinding) Scope() HTTPBindingScope { return b.scope }
 
-func (b *backendPublicationBinding) Bind(ctx context.Context, scope HTTPBindingScope) error {
+func (b *standalonePublicationBinding) Bind(ctx context.Context, scope HTTPBindingScope) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -122,18 +129,18 @@ func (b *backendPublicationBinding) Bind(ctx context.Context, scope HTTPBindingS
 	return b.host.apply(ctx, b.desired)
 }
 
-func (h *backendHTTP) Owns(listen string, port int) bool {
-	return h.OwnsKey(runtimeTargetKey(listen, port))
+func (h *StandaloneHTTP) Owns(listen string, port int) bool {
+	return h.OwnsKey(RuntimeTargetKey(listen, port))
 }
 
-func (h *backendHTTP) OwnsKey(key string) bool {
+func (h *StandaloneHTTP) OwnsKey(key string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	state := h.listeners[key]
 	return state != nil && state.ready.Load() && state.failure.Load() == nil
 }
 
-func (h *backendHTTP) apply(ctx context.Context, desired map[string]standaloneTargetConfig) error {
+func (h *StandaloneHTTP) apply(ctx context.Context, desired map[string]standaloneTargetConfig) error {
 	if err := acquireRuntimeLock(ctx, &h.mu); err != nil {
 		return err
 	}
@@ -247,7 +254,7 @@ func standaloneConfigForTarget(target fallbackdomain.RuntimeTarget, certificateF
 		listen = "127.0.0.1"
 	}
 	config := standaloneTargetConfig{
-		key:     runtimeTargetKey(listen, target.Port),
+		key:     RuntimeTargetKey(listen, target.Port),
 		address: net.JoinHostPort(listen, strconv.Itoa(target.Port)),
 		tls:     target.TLS,
 	}
@@ -285,7 +292,7 @@ func sameStandaloneConfig(left, right standaloneTargetConfig) bool {
 		left.certFile == right.certFile && left.keyFile == right.keyFile && left.tlsRevision == right.tlsRevision
 }
 
-func (h *backendHTTP) startStandalone(ctx context.Context, config standaloneTargetConfig) (*runtimeListener, error) {
+func (h *StandaloneHTTP) startStandalone(ctx context.Context, config standaloneTargetConfig) (*runtimeListener, error) {
 	var listen net.ListenConfig
 	listener, err := listen.Listen(ctx, "tcp", config.address)
 	if err != nil {
@@ -328,7 +335,7 @@ func (state *runtimeListener) closeAndWait(ctx context.Context) error {
 	return errors.Join(joined, ctx.Err())
 }
 
-func (h *backendHTTP) Drain(ctx context.Context) error {
+func (h *StandaloneHTTP) Drain(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, runtimeDrainTimeout)
 	defer cancel()
 	if err := acquireRuntimeLock(ctx, &h.mu); err != nil {
@@ -356,14 +363,4 @@ func (h *backendHTTP) Drain(ctx context.Context) error {
 		h.retired = nil
 	}
 	return joined
-}
-
-func runtimeTLSFiles() (string, string) {
-	settings := coreservice.SettingService{}
-	certFile, certErr := settings.GetCertFile()
-	keyFile, keyErr := settings.GetKeyFile()
-	if certErr != nil || keyErr != nil {
-		return "", ""
-	}
-	return strings.TrimSpace(certFile), strings.TrimSpace(keyFile)
 }

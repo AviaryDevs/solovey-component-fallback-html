@@ -10,7 +10,30 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
 )
+
+func TestStandaloneBindingPreparationDoesNotAcquireListener(t *testing.T) {
+	host := NewStandaloneHTTP(http.NotFoundHandler())
+	runtime := NewRuntime(host, &testSurface{}, nil)
+	target := fallbackdomain.RuntimeTarget{ID: 11, SiteID: 3, Kind: "standalone", Listen: "127.0.0.1", Port: 8080}
+	readCount := 0
+	tlsFailed := errors.New("TLS settings unavailable")
+	readTLS := func() (string, string, error) {
+		readCount++
+		return "", "", tlsFailed
+	}
+	binding, err := runtime.PrepareStandaloneBinding(target.SiteID, "1", []fallbackdomain.RuntimeTarget{target}, 0, readTLS)
+	if err != nil || binding == nil || readCount != 0 || len(host.listeners) != 0 {
+		t.Fatalf("cleartext preparation: binding=%v TLS reads=%d err=%v", binding, readCount, err)
+	}
+	target.TLS = true
+	binding, err = runtime.PrepareStandaloneBinding(target.SiteID, "1", []fallbackdomain.RuntimeTarget{target}, 0, readTLS)
+	if !errors.Is(err, tlsFailed) || binding != nil || readCount != 1 || len(host.listeners) != 0 {
+		t.Fatalf("failed TLS preparation: binding=%v TLS reads=%d err=%v", binding, readCount, err)
+	}
+}
 
 type closeObservedListener struct {
 	net.Listener

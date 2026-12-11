@@ -7,12 +7,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	fallbackdomain "github.com/AviaryDevs/solovey-ui/components/fallback-html/domain"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
 )
 
 func TestContentCapabilitiesRejectForeignSitesAndPathEscapes(t *testing.T) {
-	t.Setenv("SUI_DB_FOLDER", t.TempDir())
-	content := backendContent{}
+	content := NewFileContent(FileStorage{StorageRoot: filepath.Join(t.TempDir(), "fallback-html")})
 	foreign, err := content.CreateAsset(2, "foreign.txt", []byte("private site data"))
 	if err != nil {
 		t.Fatal(err)
@@ -82,9 +81,10 @@ func TestContentCapabilitiesRejectForeignSitesAndPathEscapes(t *testing.T) {
 }
 
 func TestTemplateContentCompensationRetainsExactPreviousBytes(t *testing.T) {
-	t.Setenv("SUI_DB_FOLDER", t.TempDir())
-	t.Setenv("SUI_CACHE_FOLDER", t.TempDir())
-	content := backendContent{}
+	content := NewFileContent(FileStorage{
+		StorageRoot:       filepath.Join(t.TempDir(), "fallback-html"),
+		TemplateCacheRoot: filepath.Join(t.TempDir(), "fallback-html", "templates"),
+	})
 	original := []TemplateFile{{Relative: "manifest.json", Data: []byte("original")}, {Relative: "pages/home.html", Data: []byte("original page")}}
 	change, err := content.ReplaceTemplate("example", original)
 	if err != nil {
