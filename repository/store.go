@@ -1,6 +1,6 @@
 //go:build !minimal
 
-package service
+package repository
 
 import (
 	"context"
@@ -8,33 +8,43 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/AviaryDevs/solovey-ui/components/fallback-html/authority"
-	fallbackdomain "github.com/AviaryDevs/solovey-ui/components/fallback-html/domain"
+	"github.com/AviaryDevs/solovey-component-fallback-html/authority"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	"github.com/AviaryDevs/solovey-component-fallback-html/service"
 	"gorm.io/gorm"
 )
 
-// backendStore retains concrete transaction and durable reservation authority.
+// PrepareBinding prepares the host's HTTP binding using the same database scope
+// that owns the publication. The repository cannot bind a listener itself.
+type PrepareBinding func(*gorm.DB, uint, string, []fallbackdomain.RuntimeTarget, uint64) (service.PublicationBinding, error)
+
+// ReadPublishFile returns bytes through the host's admitted content root.
+type ReadPublishFile func(fallbackdomain.Publish, fallbackdomain.PublishFile) ([]byte, error)
+
 type backendStore struct {
-	db      *gorm.DB
-	runtime *Runtime
+	db              *gorm.DB
+	prepareBinding  PrepareBinding
+	readPublishFile ReadPublishFile
 }
 
-func backendStoreFor(db *gorm.DB, runtimes ...*Runtime) Store {
+// New uses a database already admitted by the composition. It neither opens
+// a database nor resolves the host's current database generation itself.
+func New(db *gorm.DB, prepare PrepareBinding, read ReadPublishFile) service.Store {
 	if db == nil {
 		return nil
 	}
-	runtime := DefaultRuntime
-	if len(runtimes) > 0 && runtimes[0] != nil {
-		runtime = runtimes[0]
-	}
-	return &backendStore{db: db, runtime: runtime}
+	return &backendStore{db: db, prepareBinding: prepare, readPublishFile: read}
 }
+
 func (b *backendStore) Context() context.Context { return b.db.Statement.Context }
-func (b *backendStore) WithContext(ctx context.Context) Store {
-	return &backendStore{db: b.db.WithContext(ctx), runtime: b.runtime}
+func (b *backendStore) WithContext(ctx context.Context) service.Store {
+	return b.withDB(b.db.WithContext(ctx))
 }
-func (b *backendStore) Transaction(call func(Store) error) error {
-	return b.db.Transaction(func(tx *gorm.DB) error { return call(&backendStore{db: tx, runtime: b.runtime}) })
+func (b *backendStore) Transaction(call func(service.Store) error) error {
+	return b.db.Transaction(func(tx *gorm.DB) error { return call(b.withDB(tx)) })
+}
+func (b *backendStore) withDB(db *gorm.DB) *backendStore {
+	return &backendStore{db: db, prepareBinding: b.prepareBinding, readPublishFile: b.readPublishFile}
 }
 func (b *backendStore) WithMutationLock(call func() error) error {
 	return authority.WithMutationLock(call)
@@ -53,7 +63,7 @@ type storeError struct{ cause error }
 func (e storeError) Error() string { return e.cause.Error() }
 func (e storeError) Unwrap() error { return e.cause }
 func (e storeError) Is(target error) bool {
-	return target == ErrRecordNotFound || errors.Is(e.cause, target)
+	return target == service.ErrRecordNotFound || errors.Is(e.cause, target)
 }
 func normalizeStoreError(err error) error {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -271,27 +281,33 @@ func (b *backendStore) StandaloneTargets(siteID uint, out *[]fallbackdomain.Runt
 	return normalizeStoreError(b.db.Where("site_id = ? AND kind = ?", siteID, "standalone").Find(out).Error)
 }
 
-func (b *backendStore) PrepareHTTPBinding(siteID uint, revision string, targets []fallbackdomain.RuntimeTarget, generation uint64) (PublicationBinding, error) {
-	return b.runtime.prepareHTTPBindingAt(b.db, siteID, revision, targets, generation)
+func (b *backendStore) PrepareHTTPBinding(siteID uint, revision string, targets []fallbackdomain.RuntimeTarget, generation uint64) (service.PublicationBinding, error) {
+	if b.prepareBinding == nil {
+		return nil, errors.New("fallback-html publication binding is unavailable")
+	}
+	return b.prepareBinding(b.db, siteID, revision, targets, generation)
 }
 
 // LoadPublication reads only the database generation supplied by the existing
 // owner. Rehearsal never calls this live-serving composition.
-func (b *backendStore) LoadPublication(ctx context.Context, generation uint64) (*PublicationCandidate, error) {
-	scoped := &backendStore{db: b.db.WithContext(ctx), runtime: b.runtime}
+func (b *backendStore) LoadPublication(ctx context.Context, generation uint64) (*service.PublicationCandidate, error) {
+	scoped := b.withDB(b.db.WithContext(ctx))
 	var publish fallbackdomain.Publish
 	if err := scoped.LoadActivePublish(&publish); err != nil {
-		if errors.Is(err, ErrRecordNotFound) {
+		if errors.Is(err, service.ErrRecordNotFound) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	candidate := &PublicationCandidate{Publish: publish}
+	candidate := &service.PublicationCandidate{Publish: publish}
 	if err := scoped.AllowedExternalResources(publish.SiteID, &candidate.Resources); err != nil {
 		return nil, err
 	}
 	for _, file := range publish.Files {
-		data, err := (backendContent{}).ReadPublishFile(publish, file)
+		if scoped.readPublishFile == nil {
+			return nil, errors.New("fallback-html publication content is unavailable")
+		}
+		data, err := scoped.readPublishFile(publish, file)
 		if err != nil {
 			return nil, err
 		}
@@ -301,6 +317,6 @@ func (b *backendStore) LoadPublication(ctx context.Context, generation uint64) (
 		return nil, err
 	}
 	var err error
-	candidate.Binding, err = b.runtime.prepareHTTPBindingAt(scoped.db, publish.SiteID, publish.Version, candidate.Targets, generation)
+	candidate.Binding, err = scoped.PrepareHTTPBinding(publish.SiteID, publish.Version, candidate.Targets, generation)
 	return candidate, err
 }

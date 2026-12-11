@@ -1,27 +1,30 @@
 //go:build !minimal
 
-package domain
+package repository
 
-import "gorm.io/gorm"
+import (
+	"github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	"gorm.io/gorm"
+)
 
 func EnsureSchema(db *gorm.DB) error {
 	if db == nil {
 		return nil
 	}
 	if err := db.AutoMigrate(
-		&Site{},
-		&Page{},
-		&Redirect{},
-		&Asset{},
-		&Publish{},
-		&PublishFile{},
-		&PublishRedirect{},
-		&SafetyReport{},
-		&TemplateSource{},
-		&SelfStealDraft{},
-		&RuntimeTarget{},
-		&ExternalResource{},
-		&Event{},
+		&domain.Site{},
+		&domain.Page{},
+		&domain.Redirect{},
+		&domain.Asset{},
+		&domain.Publish{},
+		&domain.PublishFile{},
+		&domain.PublishRedirect{},
+		&domain.SafetyReport{},
+		&domain.TemplateSource{},
+		&domain.SelfStealDraft{},
+		&domain.RuntimeTarget{},
+		&domain.ExternalResource{},
+		&domain.Event{},
 	); err != nil {
 		return err
 	}
@@ -53,19 +56,19 @@ func DropSchema(db *gorm.DB) error {
 	}
 	migrator := db.Migrator()
 	for _, table := range []any{
-		&Event{},
-		&ExternalResource{},
-		&RuntimeTarget{},
-		&SelfStealDraft{},
-		&TemplateSource{},
-		&SafetyReport{},
-		&PublishRedirect{},
-		&PublishFile{},
-		&Publish{},
-		&Asset{},
-		&Redirect{},
-		&Page{},
-		&Site{},
+		&domain.Event{},
+		&domain.ExternalResource{},
+		&domain.RuntimeTarget{},
+		&domain.SelfStealDraft{},
+		&domain.TemplateSource{},
+		&domain.SafetyReport{},
+		&domain.PublishRedirect{},
+		&domain.PublishFile{},
+		&domain.Publish{},
+		&domain.Asset{},
+		&domain.Redirect{},
+		&domain.Page{},
+		&domain.Site{},
 	} {
 		if !migrator.HasTable(table) {
 			continue

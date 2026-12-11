@@ -1,10 +1,12 @@
 //go:build !minimal
 
-package domain
+package repository
 
 import (
-	"gorm.io/gorm"
 	"time"
+
+	"github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	"gorm.io/gorm"
 )
 
 func SeedBuiltInTemplateSources(db *gorm.DB) error {
@@ -12,9 +14,9 @@ func SeedBuiltInTemplateSources(db *gorm.DB) error {
 		return nil
 	}
 	now := time.Now().Unix()
-	for _, definition := range BuiltInTemplates() {
-		source := TemplateSource{TemplateID: definition.ID}
-		if err := db.Where("template_id = ?", definition.ID).Assign(TemplateSource{
+	for _, definition := range domain.BuiltInTemplates() {
+		source := domain.TemplateSource{TemplateID: definition.ID}
+		if err := db.Where("template_id = ?", definition.ID).Assign(domain.TemplateSource{
 			TemplateID:         definition.ID,
 			Name:               definition.Name,
 			Source:             definition.Source,

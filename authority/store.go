@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	neutral "github.com/AviaryDevs/solovey-ui/componenthost/fallbacktargets"
+	neutral "github.com/AviaryDevs/solovey-host/componenthost/fallbacktargets"
 	"gorm.io/gorm"
 )
 
