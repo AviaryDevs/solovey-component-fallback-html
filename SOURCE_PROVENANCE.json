@@ -262,8 +262,8 @@
       "destination": "service/content.go",
       "originalBlob": "8873339bba6d317aa1181e6fc3db28990e2f2fc8",
       "originalSHA256": "5ffafe128e8ee61fba787c72f9386ae3c133f3770debf1e2f6c30a656fc2c023",
-      "destinationSHA256": "518b5e3dba86636c2207844ee9e0c4475a5136c2ae275e0a1c95e7826ef23858",
-      "adaptation": "Feature workflows and runtime behavior use typed Backend store/content/HTTP ports",
+      "destinationSHA256": "27993b58b444fe391642a21b4ee8b77e495eed691a7c63bc5caa06c45b4b8831",
+      "adaptation": "Typed host adapter contracts for admitted component content and standalone serving",
       "history": [
         "6a99d0e4fe4c7047f0eca3ff96159ce4bdc93f13 2026-08-15T02:57:14+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
         "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
@@ -341,8 +341,8 @@
       "destination": "service/http_host.go",
       "originalBlob": "11fd83f9eee2cd1de5b511cf30bc0b87d1e88ec0",
       "originalSHA256": "4549620e25d0b0f7838affce6ca0781206fa46e3b6d38a57ec6541b040512d34",
-      "destinationSHA256": "a7e1e53235550c84fbf9cf6e047714666e259b7d9c5302189d71f068b65f9067",
-      "adaptation": "Feature workflows and runtime behavior use typed Backend store/content/HTTP ports",
+      "destinationSHA256": "7b2d22104e697160bf1829f7b4343b8c38987f1ba96a607731cd7e6ae059d010",
+      "adaptation": "Typed host adapter contracts for admitted component content and standalone serving",
       "history": [
         "d03e112ccf950c4e7f0affbe753db2994a0f989b 2026-11-13T00:23:00+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
       ]
@@ -448,8 +448,8 @@
       "destination": "service/runtime_ports.go",
       "originalBlob": "7cfe5e2bf98e2b9a0d101b4911c3080a41fe77b6",
       "originalSHA256": "d3c397c0e67c426ad548c9d5d38f7d864fdf43fa907b1ec46ca5bfa01c47c744",
-      "destinationSHA256": "6cab8fde125c16077d4ad9eb22843a5dc340030c9551e9f5eea7ff30fb816442",
-      "adaptation": "Feature workflows and runtime behavior use typed Backend store/content/HTTP ports",
+      "destinationSHA256": "f65684f797f1a8841f989532dcd8bb32e01f0bcab11515fa4621925170e359fb",
+      "adaptation": "Typed host adapter contracts for admitted component content and standalone serving",
       "history": [
         "d03e112ccf950c4e7f0affbe753db2994a0f989b 2026-11-13T00:23:00+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
         "38190be58a8b1485f009a16b36c550afdb0c7b87 2026-11-12T23:38:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
@@ -577,6 +577,106 @@
       "history": [
         "d03e112ccf950c4e7f0affbe753db2994a0f989b 2026-11-13T00:23:00+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
         "38190be58a8b1485f009a16b36c550afdb0c7b87 2026-11-12T23:38:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/service/backend_content.go",
+      "destination": "service/file_content.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "c1f48af16bb42b2e437eeccb2620efc2333b8ee1",
+      "originalBlob": "874ae7b05a652f78dbfa649be97b96825bff91d9",
+      "originalSHA256": "fcc5407a507aa94325682a1bf665ea351a733b65b4f5cc9d9e81abcb3c117f3d",
+      "destinationSHA256": "5167d930c3e283c308d5eec2f536af307d59e3315c108fc809e6b6ae7d9a93d7",
+      "adaptation": "Preserves file layout and compensation with host-admitted content and cache roots",
+      "history": [
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "600695e15a04f3fd10e43a7441d9295ceeff893c 2026-11-13T06:14:01+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/service/storage.go",
+      "destination": "service/file_storage.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "c1f48af16bb42b2e437eeccb2620efc2333b8ee1",
+      "originalBlob": "588faffc159e2e50f5445557e5019e9ca8442e8c",
+      "originalSHA256": "7929efbe13d40bdc97eadd401d3a519074511c42a7c17f17ff57a0e7300d5bad",
+      "destinationSHA256": "e82b757e5addac53dfddd029dbb0a9ecb4386b5085255b7e19bfce83af6821dd",
+      "adaptation": "Preserves file layout and compensation with host-admitted content and cache roots",
+      "history": [
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "3ade2631b61f81c47b2ca4179665500ab097f195 2026-09-16T14:15:21+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "6a99d0e4fe4c7047f0eca3ff96159ce4bdc93f13 2026-08-15T02:57:14+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "427047b5ce595ead809020a451dc1282a10c00ca 2026-07-06T19:31:40+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/service/backend_content_test.go",
+      "destination": "service/file_content_test.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "c1f48af16bb42b2e437eeccb2620efc2333b8ee1",
+      "originalBlob": "45cf43581326a69b89962e6c859fb1a0176cbdcb",
+      "originalSHA256": "e961b781a6ca181d5ba902e442145e1ad6b67177d6b7255b962bc6736a78cb4d",
+      "destinationSHA256": "645e1218b7246db3d7fe9b36d4eee7cc322e231e6183584cc69e88f500e4a7fb",
+      "adaptation": "Preserves file layout and compensation with host-admitted content and cache roots",
+      "history": [
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "600695e15a04f3fd10e43a7441d9295ceeff893c 2026-11-13T06:14:01+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/service/backend_http.go",
+      "destination": "service/standalone_http.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "c1f48af16bb42b2e437eeccb2620efc2333b8ee1",
+      "originalBlob": "0d08b233c3f66d58eb37c8fb189473cecaeb7367",
+      "originalSHA256": "965be116bcb1862dbcd6f4603297a2a626dbc2a7b701bc89acc2faeee7de35d4",
+      "destinationSHA256": "e589332d2cf10ebcb20686be4ba13b6738f22018404dfeeda11cd0f53f787541",
+      "adaptation": "Preserves revision-scoped listener lifecycle and TLS facts with host-supplied certificate settings",
+      "history": [
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "600695e15a04f3fd10e43a7441d9295ceeff893c 2026-11-13T06:14:01+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "43afbb3bd9882d030b65f6e2dc7b18977942a43d 2026-11-13T02:48:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "d03e112ccf950c4e7f0affbe753db2994a0f989b 2026-11-13T00:23:00+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/service/backend_http_lifecycle_test.go",
+      "destination": "service/standalone_http_test.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "c1f48af16bb42b2e437eeccb2620efc2333b8ee1",
+      "originalBlob": "95923662bc81b7e9e4cc0e37a8c0cfc4b9ef2d53",
+      "originalSHA256": "c7d20fff5953e3dc1db7d9a53a6d58dd18a01369f2c31a2090100877735069ff",
+      "destinationSHA256": "0f75cec9432076a156e08cdebec24fc56e8f319af388d3b7a29b762692538d5d",
+      "adaptation": "Preserves revision-scoped listener lifecycle and TLS facts with host-supplied certificate settings",
+      "history": [
+        "43afbb3bd9882d030b65f6e2dc7b18977942a43d 2026-11-13T02:48:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/service/backend_tls_facts.go",
+      "destination": "service/standalone_tls_facts.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "c1f48af16bb42b2e437eeccb2620efc2333b8ee1",
+      "originalBlob": "de5fdb36e8654605e57faca7837b5ad135d3c19e",
+      "originalSHA256": "3df63cf582ec28c800b8be03af84eaf321bb92a6b5eed5f487868639f07db950",
+      "destinationSHA256": "cb0bc38a1ff91cad2d5babc1ea65d0920887bebe6968bbfe9b8b7a3686e4fc02",
+      "adaptation": "Preserves revision-scoped listener lifecycle and TLS facts with host-supplied certificate settings",
+      "history": [
+        "600695e15a04f3fd10e43a7441d9295ceeff893c 2026-11-13T06:14:01+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "d03e112ccf950c4e7f0affbe753db2994a0f989b 2026-11-13T00:23:00+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/service/tls_facts_test.go",
+      "destination": "service/standalone_tls_facts_test.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "c1f48af16bb42b2e437eeccb2620efc2333b8ee1",
+      "originalBlob": "efd4c26c16bd6dfd890ed281b0b61a90fec794ed",
+      "originalSHA256": "6fb313a57a99a474835704d9441e4176fbfd730153198424cf34ee7f66886824",
+      "destinationSHA256": "cd285450105ca0187620d7e143501d9e4ba21112586447ae051ed8dcdb6ff4cb",
+      "adaptation": "Preserves revision-scoped listener lifecycle and TLS facts with host-supplied certificate settings",
+      "history": [
         "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
       ]
     }

@@ -24,8 +24,8 @@ type HTTPBindingScope struct {
 	ExpectedGeneration  uint64
 }
 
-// PublicationBinding is issued by the Backend for the exact targets read in
-// the existing publication transaction. Bind consumes that admitted candidate
+// PublicationBinding is prepared for the exact targets read in the
+// publication transaction. Bind consumes that admitted candidate
 // once; a declaration or availability probe cannot construct one.
 type PublicationBinding interface {
 	Scope() HTTPBindingScope
