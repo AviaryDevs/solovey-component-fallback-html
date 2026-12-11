@@ -16,7 +16,7 @@ assert.match(host,/^github\.com\/[A-Za-z0-9-]+\/solovey-host$/)
 const mod=JSON.parse(execFileSync('go',['mod','edit','-json'],{cwd:root,encoding:'utf8'}))
 assert.equal(mod.Module.Path,own)
 assert.ok(!(mod.Replace??[]).length,'source module replacements are forbidden')
-assert.deepEqual(Object.fromEntries((mod.Require??[]).map(item=>[item.Path,item.Version])),{[host]:'v0.12.10','golang.org/x/net':'v0.62.0'},'unreviewed source module requirements')
+assert.deepEqual(Object.fromEntries((mod.Require??[]).filter(item=>!item.Indirect).map(item=>[item.Path,item.Version])),{[host]:'v0.12.13','golang.org/x/net':'v0.62.0','gorm.io/driver/sqlite':'v1.6.0','gorm.io/gorm':'v1.31.1'},'unreviewed source module requirements')
 const source=JSON.parse(fs.readFileSync(path.join(root,'SOURCE_PROVENANCE.json')))
 assert.equal(source.component,'fallback-html')
 assert.equal(source.originalCommit,'04bb0c72a779d89b1763885743ac048db8dd1241')
@@ -54,13 +54,26 @@ for(const [name,expected] of Object.entries(source.authoredFiles??{}))assert.equ
 const output=execFileSync('go',['list','-deps','-test','-json','./...'],{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024})
 const packages=(output.match(/^{[\s\S]*?^}/gm)??[]).map(JSON.parse)
 assert.ok(packages.length>0)
-const allowed=new Set([own,host,'golang.org/x/net'])
+const allowed=new Set([own,host,'golang.org/x/net','golang.org/x/text','gorm.io/gorm','gorm.io/driver/sqlite','github.com/jinzhu/inflection','github.com/jinzhu/now','github.com/mattn/go-sqlite3'])
 for(const pkg of packages)if(pkg.Module){assert.ok(allowed.has(pkg.Module.Path),`unapproved source dependency ${pkg.ImportPath}`);assert.ok(!pkg.Module.Replace,'source module substitution')}
+const transfer=JSON.parse(fs.readFileSync(path.join(root,'owner-transfer.json')))
+const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
+assert.equal(transfer.version,1)
+for(const sha of [transfer.sourceCommit,transfer.filteredHistory,transfer.relocation])assert.match(sha,/^[a-f0-9]{40}$/)
+git('merge-base','--is-ancestor',transfer.filteredHistory,transfer.relocation)
+git('merge-base','--is-ancestor',transfer.relocation,'HEAD')
+for(const [original,relocated] of Object.entries(transfer.files)){
+ assert.equal(git('rev-parse',transfer.filteredHistory+':'+original),git('rev-parse',transfer.relocation+':'+relocated),relocated)
+}
+const concreteStoreFiles=new Set(['authority/store.go','repository/schema.go','repository/store.go','repository/template.go'])
 const walk=directory=>fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>entry.name==='node_modules'||entry.name.startsWith('.')?[]:entry.isDirectory()?walk(path.join(directory,entry.name)):[path.join(directory,entry.name)])
 for(const filename of walk(root).filter(name=>/\.(go|ts|vue)$/.test(name))) {
  const text=fs.readFileSync(filename,'utf8')
  if(filename.endsWith('.go')&&!filename.endsWith('_test.go')) {
-  assert.ok(!new RegExp('"(?:os(?:/[^"]*)?|syscall|unsafe|database/[^"]*|io/fs|gorm[.]io/[^"]*)"').test(text),`Backend authority import in ${filename}`)
+  assert.ok(!new RegExp('"(?:os(?:/[^"]*)?|syscall|unsafe|database/[^"]*|io/fs)"').test(text),`Backend authority import in ${filename}`)
+  const relative=path.relative(root,filename).split(path.sep).join('/')
+  if(!concreteStoreFiles.has(relative))assert.ok(!/"gorm[.]io\/[^"]*"/.test(text),'SQL outside the component repository: '+relative)
+  assert.ok(!/\bgorm[.]Open\s*\(/.test(text),'Go source must accept the admitted connection: '+relative)
   assert.ok(!/\b(?:net\.(?:Listen|ListenPacket|Dial|DialTimeout)|http\.(?:ListenAndServe|Serve|DefaultClient|DefaultTransport|Get|Post))\b/.test(text),`unowned listener or outbound client in ${filename}`)
  }
  assert.ok(!/github\.com\/[^/]+\/solovey-ui\//i.test(text),`Panel dependency ${filename}`)

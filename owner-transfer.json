@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "sourceRepository": "AviaryDevs/solovey-ui",
+  "sourceCommit": "f92dd8137a31af279cc7a5e126060571f9831da3",
+  "filteredHistory": "9ec1e68d88d3f68185a570aab098556d252a735c",
+  "relocation": "0604cf6b58938e8c785a82e7c2087bb7bbbf61bc",
+  "files": {
+    "components/fallback-html/domain/schema.go": "repository/schema.go",
+    "components/fallback-html/domain/template.go": "repository/template.go",
+    "components/fallback-html/service/backend_store.go": "repository/store.go",
+    "components/fallback-html/authority/store.go": "authority/store.go",
+    "components/fallback-html/authority/store_test.go": "authority/store_test.go"
+  }
+}
