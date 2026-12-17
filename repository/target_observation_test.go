@@ -1,6 +1,6 @@
 //go:build !minimal
 
-package fallbackhtml
+package repository
 
 import (
 	"context"
@@ -10,19 +10,20 @@ import (
 	"time"
 
 	"github.com/AviaryDevs/solovey-component-fallback-html/authority"
-	neutral "github.com/AviaryDevs/solovey-ui/componenthost/fallbacktargets"
-	componenthealth "github.com/AviaryDevs/solovey-ui/componenthost/health"
-	"github.com/AviaryDevs/solovey-ui/componenthost/hostref"
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
-	fallbackdomain "github.com/AviaryDevs/solovey-ui/components/fallback-html/domain"
-	fallbackservice "github.com/AviaryDevs/solovey-ui/components/fallback-html/service"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	fallbackservice "github.com/AviaryDevs/solovey-component-fallback-html/service"
+	"github.com/AviaryDevs/solovey-component-fallback-html/targets"
+	neutral "github.com/AviaryDevs/solovey-host/componenthost/fallbacktargets"
+	componenthealth "github.com/AviaryDevs/solovey-host/componenthost/health"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
+	"github.com/AviaryDevs/solovey-host/hostref"
 )
 
 func TestTargetObservationRejectsForeignStaleAndMissingAuthority(t *testing.T) {
-	db := openProviderDB(t, "observation-scope")
-	site, target := createProviderFixture(t, db, false, "", freeProviderPort(t))
-	runtime := fallbackservice.NewRuntime()
-	if err := runtime.Start(db); err != nil {
+	db, root := openProviderDB(t, "observation-scope")
+	site, target := createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+	runtime, store := providerRuntime(t, db, root)
+	if err := runtime.Start(store); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -77,7 +78,7 @@ func TestTargetObservationRejectsForeignStaleAndMissingAuthority(t *testing.T) {
 	if _, err := observer.ObserveTarget(ctx, request); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation: %v", err)
 	}
-	if err := runtime.Rebuild(db); err != nil {
+	if err := runtime.Rebuild(store); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := observer.ObserveTarget(t.Context(), request); err == nil {
@@ -95,10 +96,10 @@ func (c recordedTargetHealth) ResourceID() string                           { re
 func (c recordedTargetHealth) Check(context.Context) componenthealth.Result { return c.result }
 
 func TestTargetObservationRequiresCanonicalFreshExactHealth(t *testing.T) {
-	db := openProviderDB(t, "observation-health")
-	site, target := createProviderFixture(t, db, false, "", freeProviderPort(t))
-	runtime := fallbackservice.NewRuntime()
-	if err := runtime.Start(db); err != nil {
+	db, root := openProviderDB(t, "observation-health")
+	site, target := createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+	runtime, store := providerRuntime(t, db, root)
+	if err := runtime.Start(store); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -131,7 +132,7 @@ func TestTargetObservationRequiresCanonicalFreshExactHealth(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer stop()
-			observer := targetResourceObserver{runtime: runtime, health: health}
+			observer := targets.Observer{Runtime: runtime, Health: health}
 			got, err := observer.ObserveTarget(t.Context(), request)
 			if err != nil || got.Availability != hostresources.CapabilityUnknown {
 				t.Fatalf("bad health became available: %+v %v", got, err)
@@ -140,7 +141,7 @@ func TestTargetObservationRequiresCanonicalFreshExactHealth(t *testing.T) {
 	}
 	// The actual dynamic checker must not attach this site's proof to another ID.
 	observer := providerObserver(t, runtime)
-	foreign := observer.health.Check(t.Context(), "component:fallback-html:site:999")
+	foreign := observer.Health.Check(t.Context(), "component:fallback-html:site:999")
 	if foreign.Evidence != nil {
 		t.Fatal("dynamic checker proved a foreign site")
 	}
@@ -151,9 +152,9 @@ func TestTargetObservationRequiresCanonicalFreshExactHealth(t *testing.T) {
 }
 
 func TestUnknownTargetHealthCannotLeakAReservation(t *testing.T) {
-	db := openProviderDB(t, "unknown-reservation")
-	createProviderFixture(t, db, false, "", freeProviderPort(t))
-	provider := targetProvider{db: db}
+	db, root := openProviderDB(t, "unknown-reservation")
+	createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+	provider := NewTargetProvider(db, targets.Facts{})
 	target := providerTargetFromInventory(t, provider)
 	reference, err := neutral.ReferenceV2FromTarget(target)
 	if err != nil {
@@ -170,15 +171,15 @@ func TestUnknownTargetHealthCannotLeakAReservation(t *testing.T) {
 }
 
 func TestReservationHealthNeedsNoAdditionalDatabaseConnection(t *testing.T) {
-	db := openProviderDB(t, "single-connection-observation")
-	createProviderFixture(t, db, false, "", freeProviderPort(t))
+	db, root := openProviderDB(t, "single-connection-observation")
+	createProviderFixture(t, db, root, false, "", freeProviderPort(t))
 	pool, err := db.DB()
 	if err != nil {
 		t.Fatal(err)
 	}
 	pool.SetMaxOpenConns(1)
-	runtime := fallbackservice.NewRuntime()
-	if err := runtime.Start(db); err != nil {
+	runtime, store := providerRuntime(t, db, root)
+	if err := runtime.Start(store); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -186,7 +187,7 @@ func TestReservationHealthNeedsNoAdditionalDatabaseConnection(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	provider := targetProvider{db: db, runtime: runtime, observer: providerObserver(t, runtime)}
+	provider := NewTargetProvider(db, targets.Facts{Observer: providerObserver(t, runtime), VerifyServerName: runtime.TLSAcceptsServerName})
 	target := onlyActionableTarget(t, provider)
 	reference, err := neutral.ReferenceV2FromTarget(target)
 	if err != nil {
@@ -200,10 +201,10 @@ func TestReservationHealthNeedsNoAdditionalDatabaseConnection(t *testing.T) {
 }
 
 func TestReservationReleaseRejectsUnknownAndStaleCleanup(t *testing.T) {
-	db := openProviderDB(t, "release-authority")
-	createProviderFixture(t, db, false, "", freeProviderPort(t))
-	runtime := fallbackservice.NewRuntime()
-	if err := runtime.Start(db); err != nil {
+	db, root := openProviderDB(t, "release-authority")
+	createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+	runtime, store := providerRuntime(t, db, root)
+	if err := runtime.Start(store); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -211,7 +212,7 @@ func TestReservationReleaseRejectsUnknownAndStaleCleanup(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	provider := targetProvider{db: db, runtime: runtime, observer: providerObserver(t, runtime)}
+	provider := NewTargetProvider(db, targets.Facts{Observer: providerObserver(t, runtime), VerifyServerName: runtime.TLSAcceptsServerName})
 	target := onlyActionableTarget(t, provider)
 	reference, err := neutral.ReferenceV2FromTarget(target)
 	if err != nil {

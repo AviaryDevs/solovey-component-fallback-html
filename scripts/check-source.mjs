@@ -16,7 +16,7 @@ assert.match(host,/^github\.com\/[A-Za-z0-9-]+\/solovey-host$/)
 const mod=JSON.parse(execFileSync('go',['mod','edit','-json'],{cwd:root,encoding:'utf8'}))
 assert.equal(mod.Module.Path,own)
 assert.ok(!(mod.Replace??[]).length,'source module replacements are forbidden')
-assert.deepEqual(Object.fromEntries((mod.Require??[]).filter(item=>!item.Indirect).map(item=>[item.Path,item.Version])),{[host]:'v0.12.13','golang.org/x/net':'v0.62.0','gorm.io/driver/sqlite':'v1.6.0','gorm.io/gorm':'v1.31.1'},'unreviewed source module requirements')
+assert.deepEqual(Object.fromEntries((mod.Require??[]).filter(item=>!item.Indirect).map(item=>[item.Path,item.Version])),{[host]:'v0.12.17','golang.org/x/net':'v0.62.0','gorm.io/driver/sqlite':'v1.6.0','gorm.io/gorm':'v1.31.1'},'unreviewed source module requirements')
 const source=JSON.parse(fs.readFileSync(path.join(root,'SOURCE_PROVENANCE.json')))
 assert.equal(source.component,'fallback-html')
 assert.equal(source.originalCommit,'04bb0c72a779d89b1763885743ac048db8dd1241')
@@ -59,7 +59,7 @@ for(const pkg of packages)if(pkg.Module){assert.ok(allowed.has(pkg.Module.Path),
 const transfer=JSON.parse(fs.readFileSync(path.join(root,'owner-transfer.json')))
 const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
 assert.equal(transfer.version,1)
-assert.equal(transfer.additionalTransfers.length,1,'expected the standalone/content transfer')
+assert.equal(transfer.additionalTransfers.length,4,'expected content, target projection, readiness and status transfers')
 for(const record of [transfer,...transfer.additionalTransfers]) {
  for(const sha of [record.sourceCommit,record.filteredHistory,record.relocation])assert.match(sha,/^[a-f0-9]{40}$/)
  git('merge-base','--is-ancestor',record.filteredHistory,record.relocation)
@@ -75,14 +75,15 @@ for(const record of [transfer,...transfer.additionalTransfers]) {
   const blob=git('rev-parse',record.filteredHistory+':'+original)
   assert.equal(blob,git('rev-parse',record.relocation+':'+relocated),relocated)
   if(record.historyCommits!==undefined) {
-   const mapped=source.files.find(item=>item.destination===relocated)
+   const adapted=record.adaptedPaths?.[relocated]??relocated
+   const mapped=source.files.find(item=>item.destination===adapted)
    assert.equal(mapped?.source,original,relocated)
    assert.equal(mapped?.originalBlob,blob,relocated)
    assert.equal(mapped?.originalCommit,record.sourceCommit,relocated)
   }
  }
 }
-const concreteStoreFiles=new Set(['authority/store.go','repository/schema.go','repository/store.go','repository/template.go'])
+const concreteStoreFiles=new Set(['authority/store.go','repository/schema.go','repository/store.go','repository/template.go','repository/targets.go'])
 const concreteContentFiles=new Set(['service/file_content.go','service/file_storage.go'])
 const walk=directory=>fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>entry.name==='node_modules'||entry.name.startsWith('.')?[]:entry.isDirectory()?walk(path.join(directory,entry.name)):[path.join(directory,entry.name)])
 for(const filename of walk(root).filter(name=>/\.(go|ts|vue)$/.test(name))) {

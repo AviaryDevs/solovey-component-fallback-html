@@ -316,8 +316,8 @@
       "destination": "service/health.go",
       "originalBlob": "c8ba7d2fe84dc4088dc2c68422c781b60ba93501",
       "originalSHA256": "f6377e60519ee639fbc76a3dfcb8fc86dcab29e39ad696f7f8699113faf94660",
-      "destinationSHA256": "7f85e524ec94ad44698833eec68ba9c703c7f8dfd2e0bad83ee00e9cf9b416fa",
-      "adaptation": "Feature workflows and runtime behavior use typed Backend store/content/HTTP ports",
+      "destinationSHA256": "6ea5578563d2ba496a52ef201347b38cd2cc264347d48ccdb56ec52e314dc059",
+      "adaptation": "Feature workflows and runtime behavior use typed Backend store/content/HTTP ports; the same health check accepts host facts without constructing a storage or HTTP client",
       "history": [
         "38190be58a8b1485f009a16b36c550afdb0c7b87 2026-11-12T23:38:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
         "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
@@ -679,7 +679,156 @@
       "history": [
         "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
       ]
+    },
+    {
+      "source": "components/fallback-html/targets_provider_v2.go",
+      "destination": "targets/projection.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "originalBlob": "1f6d7ca855c670c6f785184277b4364d4c95243b",
+      "originalSHA256": "f32cacea52eaf4f07aa9061799d388f7b3db366c6e36d086902d382637dc3d1f",
+      "destinationSHA256": "c1b6558e424d7f2fc10738d9b0a561221aedec7171519e1c67de5292815ab684",
+      "adaptation": "Preserves the exact target projection and reservation transaction semantics through feature-owned storage ports",
+      "history": [
+        "270584a84c9faea3f5f8d19c86ec974070798b2e 2026-12-11T16:57:38+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "600695e15a04f3fd10e43a7441d9295ceeff893c 2026-11-13T06:14:01+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "d03e112ccf950c4e7f0affbe753db2994a0f989b 2026-11-13T00:23:00+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "38190be58a8b1485f009a16b36c550afdb0c7b87 2026-11-12T23:38:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/targets_provider_v2_test.go",
+      "destination": "repository/target_provider_test.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "originalBlob": "cd5b0d80bd5c82d0d5c293912c78a5f4693b0b03",
+      "originalSHA256": "0accf8f66749dfe0922e6303c86f74b83e259f4f04c93f7c70dff84f3b4e26ce",
+      "destinationSHA256": "eb5ff2d6a8e89dd446c00c9a4f725d5532e48ed5bb6a1f72d98ba145565702d7",
+      "adaptation": "Preserves the exact target projection and reservation transaction semantics through feature-owned storage ports",
+      "history": [
+        "270584a84c9faea3f5f8d19c86ec974070798b2e 2026-12-11T16:57:38+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "600695e15a04f3fd10e43a7441d9295ceeff893c 2026-11-13T06:14:01+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "d03e112ccf950c4e7f0affbe753db2994a0f989b 2026-11-13T00:23:00+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "38190be58a8b1485f009a16b36c550afdb0c7b87 2026-11-12T23:38:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/resources.go",
+      "destination": "targets/public_resource.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "originalBlob": "3638f7401dd7886d28033e3550b0179559fecf56",
+      "originalSHA256": "e46f72fc8bbe90642f495c3dbaf10bca4dcb949b94e1f49f21272d9a14ce9bd2",
+      "destinationSHA256": "824c1420e43c3e11c0b2fbe48496b415dcf19f98a88568a7195fd1dc37a7d54f",
+      "adaptation": "Preserves the exact target projection and reservation transaction semantics through feature-owned storage ports",
+      "history": [
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "38190be58a8b1485f009a16b36c550afdb0c7b87 2026-11-12T23:38:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/resources_test.go",
+      "destination": "repository/public_resource_test.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "originalBlob": "1cc6454e59125364e98daddd2ad6dfb29940affc",
+      "originalSHA256": "2688142cedd27efa21261342f44b0ed8e27bc6c370c5ad62ab85147a0198d068",
+      "destinationSHA256": "9700dd14248fdff3a4ff38869cfc17d3db3041636815300f81a32bbae5e65240",
+      "adaptation": "Preserves the exact target projection and reservation transaction semantics through feature-owned storage ports",
+      "history": [
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "6a99d0e4fe4c7047f0eca3ff96159ce4bdc93f13 2026-08-15T02:57:14+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/health.go",
+      "destination": "targets/health.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "originalBlob": "0dc3184499849c85aedcb4268fb26b9d6069bc80",
+      "originalSHA256": "b4b62568fce377851c91f1d2b4b413c4a18cee0b3ce1ef9612a8fdca4c1a6e0f",
+      "destinationSHA256": "d0cb1bf2c4dceea6633725755138cd7ea2603e789fa61be77af6831b3f522bf6",
+      "adaptation": "Preserves exact runtime generation, health proof and TTL checks",
+      "history": [
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "d03e112ccf950c4e7f0affbe753db2994a0f989b 2026-11-13T00:23:00+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "38190be58a8b1485f009a16b36c550afdb0c7b87 2026-11-12T23:38:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/backend_target_observation.go",
+      "destination": "targets/observation.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "originalBlob": "1b5aa5e3757b8fa60fcc55fab3fd79cba5d7dceb",
+      "originalSHA256": "22bcdc54ab0a994d63fbebecdbeb1ca40d566d88ae994bcf690673b9a747ae9a",
+      "destinationSHA256": "b85f5902d781b14c13be2e4252210bed7f779d15a5a32d43de1d1cc9e94dabd4",
+      "adaptation": "Preserves exact runtime generation, health proof and TTL checks",
+      "history": [
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "38190be58a8b1485f009a16b36c550afdb0c7b87 2026-11-12T23:38:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/target_observation_test.go",
+      "destination": "repository/target_observation_test.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "originalBlob": "ae2bbb64ad08acab43f6d2959c98744e970a5086",
+      "originalSHA256": "7588ff7c3f7570fcdb8d11c345eab064a82dfc0793dbda61d5e4a94ddc4e20dc",
+      "destinationSHA256": "444ff48d0fc09d9e241eddc119fd72e2768209df4114fbb4e04591482ea46cca",
+      "adaptation": "Preserves exact runtime generation, health proof and TTL checks",
+      "history": [
+        "270584a84c9faea3f5f8d19c86ec974070798b2e 2026-12-11T16:57:38+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "d03e112ccf950c4e7f0affbe753db2994a0f989b 2026-11-13T00:23:00+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "38190be58a8b1485f009a16b36c550afdb0c7b87 2026-11-12T23:38:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/provider_status.go",
+      "destination": "targets/status.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "originalBlob": "1487e8fe94f66a7bf6451393cc6f73c519e40121",
+      "originalSHA256": "3c152b37719739ecbb9a445753de7593283066204962e49249c323391668bc52",
+      "destinationSHA256": "ab2b83cf2a5e1c5cdc7d5d2368e9099932e06c4a33abbdd04a87d65863e9594b",
+      "adaptation": "Moves the bounded redacted provider summary and its serialized fields; Panel retains API authorization",
+      "history": [
+        "270584a84c9faea3f5f8d19c86ec974070798b2e 2026-12-11T16:57:38+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "38190be58a8b1485f009a16b36c550afdb0c7b87 2026-11-12T23:38:59+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
+    },
+    {
+      "source": "components/fallback-html/api/handler.go",
+      "destination": "targets/status_types.go",
+      "originalRepository": "https://github.com/AviaryDevs/solovey-ui",
+      "originalCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "originalBlob": "4a5fc70fcb7d2385170b4332103678df73868452",
+      "originalSHA256": "416ff202deb7d2a4fcafc16374d642fc0eed7e97375c1223372bb1ffc3f3b974",
+      "destinationSHA256": "c70223b296754e8884c35cf3096bbfbb23bdced205c9140c34c22b067f670013",
+      "adaptation": "Moves the bounded redacted provider summary and its serialized fields; Panel retains API authorization",
+      "history": [
+        "e0b4e6489a5cdc6e738def54140583b9d37c059a 2026-12-03T09:38:26+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "d03e112ccf950c4e7f0affbe753db2994a0f989b 2026-11-13T00:23:00+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "6a99d0e4fe4c7047f0eca3ff96159ce4bdc93f13 2026-08-15T02:57:14+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "cb44ec3833acbc2d01ef4b6fba232aa97878fbf0 2026-08-12T00:37:51+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "a50ab1642354fb448bceb43e3dfb896bb865053c 2026-07-07T20:52:19+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>",
+        "427047b5ce595ead809020a451dc1282a10c00ca 2026-07-06T19:31:40+03:00 MalenkiySolovey <147066644+MalenkiySolovey@users.noreply.github.com>"
+      ]
     }
   ],
-  "authoredFiles": {}
+  "authoredFiles": {
+    "repository/targets.go": "0d6c1c404faea642d09270a0fd872a55bc6b99bf00405978d567b09b07105d2a",
+    "targets/ports.go": "53629371c59c8f8da52482ce1fea086177e282867c8a40148e3292c72ebef0e2"
+  }
 }

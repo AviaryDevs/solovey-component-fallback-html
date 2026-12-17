@@ -1,6 +1,6 @@
 //go:build !minimal
 
-package fallbackhtml
+package targets
 
 import (
 	"context"
@@ -8,56 +8,52 @@ import (
 	"strings"
 	"time"
 
-	componenthealth "github.com/AviaryDevs/solovey-ui/componenthost/health"
-	"github.com/AviaryDevs/solovey-ui/componenthost/publicsurface"
-	fallbackservice "github.com/AviaryDevs/solovey-ui/components/fallback-html/service"
+	fallbackservice "github.com/AviaryDevs/solovey-component-fallback-html/service"
+	componenthealth "github.com/AviaryDevs/solovey-host/componenthost/health"
+	"github.com/AviaryDevs/solovey-host/componenthost/publicsurface"
 )
 
-// fallbackHealthChecker invokes the runtime directly. It bypasses HTTP and the
+// HealthChecker invokes the runtime directly. It bypasses HTTP and the
 // observation pipeline, so health checks cannot create probe observations.
-type fallbackHealthChecker struct {
-	runtime *fallbackservice.Runtime
-	facts   fallbackservice.HostFacts
+type HealthChecker struct {
+	Runtime   *fallbackservice.Runtime
+	HostFacts fallbackservice.HostFacts
 }
 
-func (fallbackHealthChecker) ResourceID() string { return "component:fallback-html:active" }
-func (fallbackHealthChecker) Matches(resourceID string) bool {
+func (HealthChecker) ResourceID() string { return "component:fallback-html:active" }
+func (HealthChecker) Matches(resourceID string) bool {
 	return strings.HasPrefix(strings.TrimSpace(resourceID), "component:fallback-html:site:")
 }
 
-func (c fallbackHealthChecker) Check(ctx context.Context) componenthealth.Result {
+func (c HealthChecker) Check(ctx context.Context) componenthealth.Result {
 	if err := ctx.Err(); err != nil {
 		return componenthealth.Result{Status: componenthealth.StatusDegraded, Check: "fallback_runtime", FactCode: "health_check_timeout"}
 	}
-	if c.runtime == nil {
+	if c.Runtime == nil {
 		return componenthealth.Result{Status: componenthealth.StatusMissingCapability, Check: "fallback_runtime", FactCode: "fallback_runtime_unavailable"}
 	}
-	before := c.runtime.PublicationState()
+	before := c.Runtime.PublicationState()
 	if before.Draining {
 		return componenthealth.Result{Status: componenthealth.StatusDegraded, Check: "fallback_runtime", FactCode: "fallback_runtime_draining"}
 	}
 	if before.ListenerRequired && !before.ListenerReady {
 		return componenthealth.Result{Status: componenthealth.StatusDegraded, Check: "fallback_runtime", FactCode: "fallback_listener_unavailable"}
 	}
-	status := c.runtime.Status()
+	status := c.Runtime.Status()
 	if !status.Active {
 		return componenthealth.Result{Status: componenthealth.StatusDegraded, Check: "fallback_runtime", FactCode: "fallback_site_inactive"}
-	}
-	facts := c.facts
-	if facts == nil {
-		facts = fallbackservice.BackendHostFacts()
 	}
 	// Standalone targets use the existing isolated route contract. Checking
 	// them while a reservation transaction is open must not acquire a second
 	// settings/database connection. Shared Panel health retains its host facts.
-	report := c.runtime.Health(publicsurface.Context{AdminBasePath: "/app/"})
+	report := c.Runtime.Health(publicsurface.Context{AdminBasePath: "/app/"})
 	if !before.ListenerReady {
-		report = fallbackservice.NewWithHost(nil, c.runtime, facts).RuntimeHealth()
+		report = c.Runtime.HealthForHost(c.HostFacts)
 	}
 	if !report.OK {
 		return componenthealth.Result{Status: componenthealth.StatusDegraded, Check: "fallback_runtime", FactCode: fallbackHealthFact(report)}
 	}
-	after := c.runtime.PublicationState()
+	after := c.Runtime.PublicationState()
 	if !reflect.DeepEqual(before, after) || ctx.Err() != nil {
 		return componenthealth.Result{Status: componenthealth.StatusDegraded, Check: "fallback_runtime", FactCode: "runtime_generation_changed"}
 	}

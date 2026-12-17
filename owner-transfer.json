@@ -27,6 +27,46 @@
         "components/fallback-html/service/backend_tls_facts.go": "service/standalone_tls_facts.go",
         "components/fallback-html/service/tls_facts_test.go": "service/standalone_tls_facts_test.go"
       }
+    },
+    {
+      "sourceRepository": "AviaryDevs/solovey-ui",
+      "sourceCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "filteredHistory": "4baa9e1776826084815323a3c3f6396a4338021c",
+      "relocation": "64c43c2baf028c479ffabaeedbd52db729c9e238",
+      "historyCommits": 7,
+      "files": {
+        "components/fallback-html/targets_provider_v2.go": "targets/projection.go",
+        "components/fallback-html/targets_provider_v2_test.go": "targets/projection_test.go",
+        "components/fallback-html/resources.go": "targets/public_resource.go",
+        "components/fallback-html/resources_test.go": "targets/public_resource_test.go"
+      },
+      "adaptedPaths": {
+        "targets/projection_test.go": "repository/target_provider_test.go",
+        "targets/public_resource_test.go": "repository/public_resource_test.go"
+      }
+    },
+    {
+      "sourceRepository": "AviaryDevs/solovey-ui",
+      "sourceCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "filteredHistory": "c32ebf7648903af6cb484add6f02f21ecd13fe8a",
+      "relocation": "ebfd0dd63d1658bc1953ee2ff1e5a5a27a270d13",
+      "historyCommits": 5,
+      "files": {
+        "components/fallback-html/health.go": "targets/health.go",
+        "components/fallback-html/backend_target_observation.go": "targets/observation.go",
+        "components/fallback-html/target_observation_test.go": "repository/target_observation_test.go"
+      }
+    },
+    {
+      "sourceRepository": "AviaryDevs/solovey-ui",
+      "sourceCommit": "4082da9283e05566242f7ccdf423168f5c703f7b",
+      "filteredHistory": "f7db0a8ede815955cadc0caf02b5f25fe8e3e1ad",
+      "relocation": "3d7b7ae017f48bb99011e2eeb7e428de93dbfb07",
+      "historyCommits": 8,
+      "files": {
+        "components/fallback-html/provider_status.go": "targets/status.go",
+        "components/fallback-html/api/handler.go": "targets/status_types.go"
+      }
     }
   ]
 }

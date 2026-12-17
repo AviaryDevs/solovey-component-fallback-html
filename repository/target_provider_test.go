@@ -1,14 +1,14 @@
 //go:build !minimal
 
-package fallbackhtml
+package repository
 
 import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	fallbackrepo "github.com/AviaryDevs/solovey-component-fallback-html/repository"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,17 +18,18 @@ import (
 	"time"
 
 	"github.com/AviaryDevs/solovey-component-fallback-html/authority"
-	neutral "github.com/AviaryDevs/solovey-ui/componenthost/fallbacktargets"
-	componenthealth "github.com/AviaryDevs/solovey-ui/componenthost/health"
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
-	fallbackdomain "github.com/AviaryDevs/solovey-ui/components/fallback-html/domain"
-	fallbackservice "github.com/AviaryDevs/solovey-ui/components/fallback-html/service"
-	configstorage "github.com/AviaryDevs/solovey-ui/config/storage"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	fallbackservice "github.com/AviaryDevs/solovey-component-fallback-html/service"
+	"github.com/AviaryDevs/solovey-component-fallback-html/targets"
+	neutral "github.com/AviaryDevs/solovey-host/componenthost/fallbacktargets"
+	componenthealth "github.com/AviaryDevs/solovey-host/componenthost/health"
+	"github.com/AviaryDevs/solovey-host/componenthost/publicsurface"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
-var _ neutral.ProviderV2 = targetProvider{}
+const id = authority.ProviderID
 
 func TestTargetProviderV2PublishesExactProtocolFactsAndRevisions(t *testing.T) {
 	fixed := time.Unix(1_800_000_000, 0).UTC()
@@ -43,12 +44,12 @@ func TestTargetProviderV2PublishesExactProtocolFactsAndRevisions(t *testing.T) {
 		{name: "tls", tls: true, wantMode: neutral.TransportSecurityTLS, protocols: []neutral.ApplicationProtocol{neutral.ApplicationProtocolHTTP11, neutral.ApplicationProtocolHTTP2}, names: []string{"decoy.example"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			db := openProviderDB(t, test.name)
-			site, target := createProviderFixture(t, db, test.tls, "decoy.example", 18443)
-			provider := targetProvider{
-				db: db, now: func() time.Time { return fixed },
-				tlsServerNameVerified: func(name string) bool { return name == "decoy.example" || name == "secure.example" },
-			}
+			db, root := openProviderDB(t, test.name)
+			site, target := createProviderFixture(t, db, root, test.tls, "decoy.example", 18443)
+			provider := NewTargetProvider(db, targets.Facts{
+				Now:              func() time.Time { return fixed },
+				VerifyServerName: func(_ string, _ int, name string) bool { return name == "decoy.example" || name == "secure.example" },
+			})
 			inventory, providerErr := provider.InventoryV2(context.Background(), neutral.InventoryV2Request{Limit: 8})
 			if providerErr != nil || len(inventory.Targets) != 1 {
 				t.Fatalf("InventoryV2 = %#v, %v", inventory, providerErr)
@@ -97,9 +98,9 @@ func TestTargetProviderV2PublishesExactProtocolFactsAndRevisions(t *testing.T) {
 	}
 
 	t.Run("unverified TLS name is not advertised", func(t *testing.T) {
-		db := openProviderDB(t, "tls-name-unverified")
-		createProviderFixture(t, db, true, "decoy.example", 18443)
-		provider := targetProvider{db: db, now: func() time.Time { return fixed }, tlsServerNameVerified: func(string) bool { return false }}
+		db, root := openProviderDB(t, "tls-name-unverified")
+		createProviderFixture(t, db, root, true, "decoy.example", 18443)
+		provider := NewTargetProvider(db, targets.Facts{Now: func() time.Time { return fixed }, VerifyServerName: func(string, int, string) bool { return false }})
 		inventory, providerErr := provider.InventoryV2(context.Background(), neutral.InventoryV2Request{Limit: 8})
 		if providerErr != nil || len(inventory.Targets) != 0 || !strings.Contains(strings.Join(inventory.ReasonCodes, ","), "tls_server_name_unverified") {
 			t.Fatalf("unverified TLS inventory = %#v, %v", inventory, providerErr)
@@ -111,9 +112,9 @@ func TestTargetProviderV2ClassifiesOnlyEffectivePublishedRedirectsAsManagementIs
 	fixed := time.Unix(1_800_000_050, 0).UTC()
 
 	t.Run("no redirect remains isolated", func(t *testing.T) {
-		db := openProviderDB(t, "redirect-none")
-		createProviderFixture(t, db, false, "", 18443)
-		inventory, providerErr := (targetProvider{db: db, now: func() time.Time { return fixed }}).
+		db, root := openProviderDB(t, "redirect-none")
+		createProviderFixture(t, db, root, false, "", 18443)
+		inventory, providerErr := (NewTargetProvider(db, targets.Facts{Now: func() time.Time { return fixed }})).
 			InventoryV2(context.Background(), neutral.InventoryV2Request{Limit: 8})
 		if providerErr != nil || len(inventory.Targets) != 1 ||
 			inventory.Targets[0].Endpoint.CanReachManagement != hostresources.CapabilityNo {
@@ -122,9 +123,9 @@ func TestTargetProviderV2ClassifiesOnlyEffectivePublishedRedirectsAsManagementIs
 	})
 
 	t.Run("provider local relative redirect remains isolated and revises the target", func(t *testing.T) {
-		db := openProviderDB(t, "redirect-local")
-		site, _ := createProviderFixture(t, db, false, "", 18443)
-		provider := targetProvider{db: db, now: func() time.Time { return fixed }}
+		db, root := openProviderDB(t, "redirect-local")
+		site, _ := createProviderFixture(t, db, root, false, "", 18443)
+		provider := NewTargetProvider(db, targets.Facts{Now: func() time.Time { return fixed }})
 		before := providerTargetFromInventory(t, provider)
 		beforeReference, err := neutral.ReferenceV2FromTarget(before)
 		if err != nil {
@@ -149,9 +150,9 @@ func TestTargetProviderV2ClassifiesOnlyEffectivePublishedRedirectsAsManagementIs
 	})
 
 	t.Run("draft and inactive redirects do not affect the active target", func(t *testing.T) {
-		db := openProviderDB(t, "redirect-inactive")
-		site, _ := createProviderFixture(t, db, false, "", 18443)
-		provider := targetProvider{db: db, now: func() time.Time { return fixed }}
+		db, root := openProviderDB(t, "redirect-inactive")
+		site, _ := createProviderFixture(t, db, root, false, "", 18443)
+		provider := NewTargetProvider(db, targets.Facts{Now: func() time.Time { return fixed }})
 		before := providerTargetFromInventory(t, provider)
 		if err := db.Create(&fallbackdomain.Redirect{
 			SiteID: site.ID, FromPath: "/draft/", ToPath: "https://draft.example/management", StatusCode: 302, External: true,
@@ -184,9 +185,9 @@ func TestTargetProviderV2ClassifiesOnlyEffectivePublishedRedirectsAsManagementIs
 		{name: "malformed", target: "https://user:password@panel.example.com/secret-management", external: true, reason: "redirect_target_invalid"},
 	} {
 		t.Run(test.name+" is non-actionable and redacted", func(t *testing.T) {
-			db := openProviderDB(t, "redirect-"+strings.ReplaceAll(test.name, " ", "-"))
-			site, _ := createProviderFixture(t, db, false, "", 18443)
-			provider := targetProvider{db: db, now: func() time.Time { return fixed }}
+			db, root := openProviderDB(t, "redirect-"+strings.ReplaceAll(test.name, " ", "-"))
+			site, _ := createProviderFixture(t, db, root, false, "", 18443)
+			provider := NewTargetProvider(db, targets.Facts{Now: func() time.Time { return fixed }})
 			safe := providerTargetFromInventory(t, provider)
 			reference, err := neutral.ReferenceV2FromTarget(safe)
 			if err != nil {
@@ -209,7 +210,7 @@ func TestTargetProviderV2ClassifiesOnlyEffectivePublishedRedirectsAsManagementIs
 					t.Fatalf("unsafe redirect leaked %q: %s", forbidden, encoded)
 				}
 			}
-			status, statusErr := fallbackProviderStatus(context.Background(), db, nil, site.ID, fixed)
+			status, statusErr := TargetStatus(context.Background(), db, provider, site.ID, fixed)
 			statusJSON, _ := json.Marshal(status)
 			if statusErr != nil || !strings.Contains(strings.Join(status.ReasonCodes, ","), test.reason) {
 				t.Fatalf("unsafe redirect provider status = %#v, %v", status, statusErr)
@@ -239,9 +240,9 @@ func TestTargetProviderV2ClassifiesOnlyEffectivePublishedRedirectsAsManagementIs
 
 func TestTargetProviderV2UnsafeRedirectDoesNotReleaseExistingAuthority(t *testing.T) {
 	fixed := time.Unix(1_800_000_075, 0).UTC()
-	db := openProviderDB(t, "redirect-authority")
-	site, _ := createProviderFixture(t, db, false, "", 18443)
-	provider := targetProvider{db: db, now: func() time.Time { return fixed }}
+	db, root := openProviderDB(t, "redirect-authority")
+	site, _ := createProviderFixture(t, db, root, false, "", 18443)
+	provider := NewTargetProvider(db, targets.Facts{Now: func() time.Time { return fixed }})
 	target := providerTargetFromInventory(t, provider)
 	reference, err := neutral.ReferenceV2FromTarget(target)
 	if err != nil {
@@ -285,10 +286,10 @@ func TestTargetProviderV2UnsafeRedirectDoesNotReleaseExistingAuthority(t *testin
 }
 
 func TestTargetProviderV2ReservationLifecycleReplayAndGuards(t *testing.T) {
-	db := openProviderDB(t, "lifecycle")
-	createProviderFixture(t, db, false, "", freeProviderPort(t))
-	runtime := fallbackservice.NewRuntime()
-	if err := runtime.Start(db); err != nil {
+	db, root := openProviderDB(t, "lifecycle")
+	createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+	runtime, store := providerRuntime(t, db, root)
+	if err := runtime.Start(store); err != nil {
 		t.Fatalf("start runtime: %v", err)
 	}
 	t.Cleanup(func() {
@@ -297,7 +298,7 @@ func TestTargetProviderV2ReservationLifecycleReplayAndGuards(t *testing.T) {
 		}
 	})
 	now := time.Now().UTC()
-	provider := targetProvider{db: db, runtime: runtime, observer: providerObserver(t, runtime), now: func() time.Time { return now }}
+	provider := NewTargetProvider(db, targets.Facts{Observer: providerObserver(t, runtime), VerifyServerName: runtime.TLSAcceptsServerName, Now: func() time.Time { return now }})
 	target := onlyActionableTarget(t, provider)
 	if neutral.EffectiveReadinessV2(target.Health, time.Unix(target.Health.ExpiresAt+1, 0)) != neutral.ReadinessStale {
 		t.Fatalf("ready health did not become stale")
@@ -369,22 +370,22 @@ func TestTargetProviderV2ReservationLifecycleReplayAndGuards(t *testing.T) {
 func TestTargetProviderV2OmitsManagementUnsafeModesAndReportsExhaustion(t *testing.T) {
 	now := time.Now().UTC()
 	t.Run("management unsafe mode", func(t *testing.T) {
-		db := openProviderDB(t, "management-unsafe")
-		_, target := createProviderFixture(t, db, false, "", 18080)
+		db, root := openProviderDB(t, "management-unsafe")
+		_, target := createProviderFixture(t, db, root, false, "", 18080)
 		if err := db.Model(&fallbackdomain.RuntimeTarget{}).Where("id = ?", target.ID).Update("kind", "web-current").Error; err != nil {
 			t.Fatalf("change target kind: %v", err)
 		}
-		inventory, providerErr := (targetProvider{db: db, now: func() time.Time { return now }}).InventoryV2(context.Background(), neutral.InventoryV2Request{Limit: 8})
+		inventory, providerErr := (NewTargetProvider(db, targets.Facts{Now: func() time.Time { return now }})).InventoryV2(context.Background(), neutral.InventoryV2Request{Limit: 8})
 		if providerErr != nil || len(inventory.Targets) != 0 || !strings.Contains(strings.Join(inventory.ReasonCodes, ","), "runtime_target_unsupported") {
 			t.Fatalf("unsafe inventory = %#v, %v", inventory, providerErr)
 		}
 	})
 
 	t.Run("exhausted authority", func(t *testing.T) {
-		db := openProviderDB(t, "exhausted")
-		createProviderFixture(t, db, false, "", freeProviderPort(t))
-		runtime := fallbackservice.NewRuntime()
-		if err := runtime.Start(db); err != nil {
+		db, root := openProviderDB(t, "exhausted")
+		createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+		runtime, store := providerRuntime(t, db, root)
+		if err := runtime.Start(store); err != nil {
 			t.Fatalf("start runtime: %v", err)
 		}
 		t.Cleanup(func() {
@@ -392,7 +393,7 @@ func TestTargetProviderV2OmitsManagementUnsafeModesAndReportsExhaustion(t *testi
 				t.Error(err)
 			}
 		})
-		provider := targetProvider{db: db, runtime: runtime, observer: providerObserver(t, runtime), now: func() time.Time { return now }}
+		provider := NewTargetProvider(db, targets.Facts{Observer: providerObserver(t, runtime), VerifyServerName: runtime.TLSAcceptsServerName, Now: func() time.Time { return now }})
 		target := onlyActionableTarget(t, provider)
 		reference, _ := neutral.ReferenceV2FromTarget(target)
 		for index := uint32(0); index < authority.SlotsPerTarget; index++ {
@@ -413,10 +414,10 @@ func TestTargetProviderV2OmitsManagementUnsafeModesAndReportsExhaustion(t *testi
 }
 
 func TestTargetProviderV2CancellationDoesNotWriteReservation(t *testing.T) {
-	db := openProviderDB(t, "cancel-reserve")
-	createProviderFixture(t, db, false, "", freeProviderPort(t))
-	runtime := fallbackservice.NewRuntime()
-	if err := runtime.Start(db); err != nil {
+	db, root := openProviderDB(t, "cancel-reserve")
+	createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+	runtime, store := providerRuntime(t, db, root)
+	if err := runtime.Start(store); err != nil {
 		t.Fatalf("start runtime: %v", err)
 	}
 	t.Cleanup(func() {
@@ -425,7 +426,7 @@ func TestTargetProviderV2CancellationDoesNotWriteReservation(t *testing.T) {
 		}
 	})
 	now := time.Now().UTC()
-	provider := targetProvider{db: db, runtime: runtime, observer: providerObserver(t, runtime), now: func() time.Time { return now }}
+	provider := NewTargetProvider(db, targets.Facts{Observer: providerObserver(t, runtime), VerifyServerName: runtime.TLSAcceptsServerName, Now: func() time.Time { return now }})
 	target := onlyActionableTarget(t, provider)
 	reference, _ := neutral.ReferenceV2FromTarget(target)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -441,10 +442,10 @@ func TestTargetProviderV2CancellationDoesNotWriteReservation(t *testing.T) {
 }
 
 func TestTargetProviderV2StorageFailureRollsBackReservationAndRedactsError(t *testing.T) {
-	db := openProviderDB(t, "rollback")
-	createProviderFixture(t, db, false, "", freeProviderPort(t))
-	runtime := fallbackservice.NewRuntime()
-	if err := runtime.Start(db); err != nil {
+	db, root := openProviderDB(t, "rollback")
+	createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+	runtime, store := providerRuntime(t, db, root)
+	if err := runtime.Start(store); err != nil {
 		t.Fatalf("start runtime: %v", err)
 	}
 	t.Cleanup(func() {
@@ -453,7 +454,7 @@ func TestTargetProviderV2StorageFailureRollsBackReservationAndRedactsError(t *te
 		}
 	})
 	now := time.Now().UTC()
-	provider := targetProvider{db: db, runtime: runtime, observer: providerObserver(t, runtime), now: func() time.Time { return now }}
+	provider := NewTargetProvider(db, targets.Facts{Observer: providerObserver(t, runtime), VerifyServerName: runtime.TLSAcceptsServerName, Now: func() time.Time { return now }})
 	target := onlyActionableTarget(t, provider)
 	reference, _ := neutral.ReferenceV2FromTarget(target)
 	if err := db.Exec("CREATE TRIGGER fail_reservation_replay BEFORE INSERT ON fallback_html_target_reservation_requests BEGIN SELECT RAISE(ABORT, 'injected storage path C:/secret.db'); END").Error; err != nil {
@@ -470,10 +471,10 @@ func TestTargetProviderV2StorageFailureRollsBackReservationAndRedactsError(t *te
 }
 
 func TestTargetProviderV2EnforcesGlobalAuthorityLimit(t *testing.T) {
-	db := openProviderDB(t, "global-limit")
-	createProviderFixture(t, db, false, "", freeProviderPort(t))
-	runtime := fallbackservice.NewRuntime()
-	if err := runtime.Start(db); err != nil {
+	db, root := openProviderDB(t, "global-limit")
+	createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+	runtime, store := providerRuntime(t, db, root)
+	if err := runtime.Start(store); err != nil {
 		t.Fatalf("start runtime: %v", err)
 	}
 	t.Cleanup(func() {
@@ -482,7 +483,7 @@ func TestTargetProviderV2EnforcesGlobalAuthorityLimit(t *testing.T) {
 		}
 	})
 	now := time.Now().UTC()
-	provider := targetProvider{db: db, runtime: runtime, observer: providerObserver(t, runtime), now: func() time.Time { return now }}
+	provider := NewTargetProvider(db, targets.Facts{Observer: providerObserver(t, runtime), VerifyServerName: runtime.TLSAcceptsServerName, Now: func() time.Time { return now }})
 	target := onlyActionableTarget(t, provider)
 	reference, _ := neutral.ReferenceV2FromTarget(target)
 	rows := make([]authority.ReservationModel, 0, neutral.MaxReservationsV2)
@@ -506,10 +507,10 @@ func TestTargetProviderV2EnforcesGlobalAuthorityLimit(t *testing.T) {
 }
 
 func TestTargetProviderV2RejectsRenewOfExpiredActiveReservation(t *testing.T) {
-	db := openProviderDB(t, "expired-renew")
-	createProviderFixture(t, db, false, "", freeProviderPort(t))
-	runtime := fallbackservice.NewRuntime()
-	if err := runtime.Start(db); err != nil {
+	db, root := openProviderDB(t, "expired-renew")
+	createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+	runtime, store := providerRuntime(t, db, root)
+	if err := runtime.Start(store); err != nil {
 		t.Fatalf("start runtime: %v", err)
 	}
 	t.Cleanup(func() {
@@ -518,7 +519,7 @@ func TestTargetProviderV2RejectsRenewOfExpiredActiveReservation(t *testing.T) {
 		}
 	})
 	now := time.Now().UTC()
-	provider := targetProvider{db: db, runtime: runtime, observer: providerObserver(t, runtime), now: func() time.Time { return now }}
+	provider := NewTargetProvider(db, targets.Facts{Observer: providerObserver(t, runtime), VerifyServerName: runtime.TLSAcceptsServerName, Now: func() time.Time { return now }})
 	target := onlyActionableTarget(t, provider)
 	reference, _ := neutral.ReferenceV2FromTarget(target)
 	reserved, providerErr := provider.Reserve(context.Background(), neutral.ReserveRequestV1{RequestID: "expired-reserve", HolderID: "holder", Purpose: neutral.ReservationPurposeNativeFallback, ExactTargetReference: reference, FreshnessDurationSecs: 60})
@@ -544,10 +545,10 @@ func TestTargetProviderV2RejectsRenewOfExpiredActiveReservation(t *testing.T) {
 }
 
 func TestTargetProviderV2ConcurrentFinalActionableSlotDoesNotOversubscribe(t *testing.T) {
-	db := openProviderDB(t, "concurrency")
-	createProviderFixture(t, db, false, "", freeProviderPort(t))
-	runtime := fallbackservice.NewRuntime()
-	if err := runtime.Start(db); err != nil {
+	db, root := openProviderDB(t, "concurrency")
+	createProviderFixture(t, db, root, false, "", freeProviderPort(t))
+	runtime, store := providerRuntime(t, db, root)
+	if err := runtime.Start(store); err != nil {
 		t.Fatalf("start runtime: %v", err)
 	}
 	t.Cleanup(func() {
@@ -556,7 +557,7 @@ func TestTargetProviderV2ConcurrentFinalActionableSlotDoesNotOversubscribe(t *te
 		}
 	})
 	now := time.Now().UTC()
-	provider := targetProvider{db: db, runtime: runtime, observer: providerObserver(t, runtime), now: func() time.Time { return now }}
+	provider := NewTargetProvider(db, targets.Facts{Observer: providerObserver(t, runtime), VerifyServerName: runtime.TLSAcceptsServerName, Now: func() time.Time { return now }})
 	for index := 0; index < 2; index++ {
 		target := onlyActionableTarget(t, provider)
 		reference, _ := neutral.ReferenceV2FromTarget(target)
@@ -589,7 +590,7 @@ func TestTargetProviderV2ConcurrentFinalActionableSlotDoesNotOversubscribe(t *te
 		t.Fatalf("concurrent reserve successes = %d, want 1", successes)
 	}
 	used, err := authority.CountGuardingTarget(db, id, target.Identity.TargetID, now)
-	if err != nil || used != providerPressureSlots {
+	if err != nil || used != 3 {
 		t.Fatalf("guarding reservations = %d, %v", used, err)
 	}
 	inventory, providerErr := provider.InventoryV2(context.Background(), neutral.InventoryV2Request{Limit: 8})
@@ -606,9 +607,8 @@ func TestTargetProviderV2ConcurrentFinalActionableSlotDoesNotOversubscribe(t *te
 	}
 }
 
-func openProviderDB(t *testing.T, name string) *gorm.DB {
+func openProviderDB(t *testing.T, name string) (*gorm.DB, string) {
 	t.Helper()
-	t.Setenv("SUI_DB_FOLDER", t.TempDir())
 	dsn := "file:fallback-provider-" + name + "?mode=memory&cache=shared&_busy_timeout=10000&_foreign_keys=on"
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	if err != nil {
@@ -620,16 +620,16 @@ func openProviderDB(t *testing.T, name string) *gorm.DB {
 	}
 	pool.SetMaxOpenConns(8)
 	t.Cleanup(func() { _ = pool.Close() })
-	if err := fallbackrepo.EnsureSchema(db); err != nil {
+	if err := EnsureSchema(db); err != nil {
 		t.Fatalf("domain schema: %v", err)
 	}
 	if err := authority.EnsureSchema(db); err != nil {
 		t.Fatalf("authority schema: %v", err)
 	}
-	return db
+	return db, t.TempDir()
 }
 
-func createProviderFixture(t *testing.T, db *gorm.DB, tls bool, host string, port int) (fallbackdomain.Site, fallbackdomain.RuntimeTarget) {
+func createProviderFixture(t *testing.T, db *gorm.DB, contentRoot string, tls bool, host string, port int) (fallbackdomain.Site, fallbackdomain.RuntimeTarget) {
 	t.Helper()
 	site := fallbackdomain.Site{Name: "Provider fixture", Enabled: true, Status: "published", CreatedAt: 1, UpdatedAt: 1}
 	if err := db.Create(&site).Error; err != nil {
@@ -639,7 +639,7 @@ func createProviderFixture(t *testing.T, db *gorm.DB, tls bool, host string, por
 	if err := db.Create(&target).Error; err != nil {
 		t.Fatalf("create target: %v", err)
 	}
-	root := filepath.Join(configstorage.GetDBFolderPath(), "fallback-html", "publishes", "site-"+providerTestUintString(site.ID), "publish-1")
+	root := filepath.Join(contentRoot, "publishes", "site-"+providerTestUintString(site.ID), "publish-1")
 	if err := os.MkdirAll(root, 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -673,7 +673,7 @@ func freeProviderPort(t *testing.T) int {
 	return port
 }
 
-func onlyActionableTarget(t *testing.T, provider targetProvider) neutral.FallbackTargetV2 {
+func onlyActionableTarget(t *testing.T, provider neutral.ProviderV2) neutral.FallbackTargetV2 {
 	t.Helper()
 	inventory, providerErr := provider.InventoryV2(context.Background(), neutral.InventoryV2Request{Limit: 8})
 	if providerErr != nil || len(inventory.Targets) != 1 {
@@ -686,7 +686,7 @@ func onlyActionableTarget(t *testing.T, provider targetProvider) neutral.Fallbac
 	return target
 }
 
-func providerTargetFromInventory(t *testing.T, provider targetProvider) neutral.FallbackTargetV2 {
+func providerTargetFromInventory(t *testing.T, provider neutral.ProviderV2) neutral.FallbackTargetV2 {
 	t.Helper()
 	inventory, providerErr := provider.InventoryV2(context.Background(), neutral.InventoryV2Request{Limit: 8})
 	if providerErr != nil || len(inventory.Targets) != 1 {
@@ -720,15 +720,15 @@ func providerTestUintString(value uint) string {
 	return strconv.FormatUint(uint64(value), 10)
 }
 
-func providerObserver(t *testing.T, runtime *fallbackservice.Runtime) targetResourceObserver {
+func providerObserver(t *testing.T, runtime *fallbackservice.Runtime) targets.Observer {
 	t.Helper()
 	registry := componenthealth.NewRegistry()
-	unregister, err := registry.Register(fallbackHealthChecker{runtime: runtime, facts: providerHostFacts{}})
+	unregister, err := registry.Register(targets.HealthChecker{Runtime: runtime, HostFacts: providerHostFacts{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(unregister)
-	return targetResourceObserver{runtime: runtime, health: registry}
+	return targets.Observer{Runtime: runtime, Health: registry}
 }
 
 // The standalone fixture has no Panel DB; its explicit host composition retains
@@ -738,3 +738,25 @@ type providerHostFacts struct{ fallbackservice.HostFacts }
 func (providerHostFacts) ReservedPaths(context.Context) ([]string, error) {
 	return []string{"/app/", "/sub/"}, nil
 }
+
+// Compose the real standalone listener, feature SQL adapter and admitted
+// content roots without any Panel settings or singleton registries.
+func providerRuntime(t *testing.T, db *gorm.DB, contentRoot string) (*fallbackservice.Runtime, fallbackservice.Store) {
+	t.Helper()
+	var runtime *fallbackservice.Runtime
+	server := fallbackservice.NewStandaloneHTTP(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) { runtime.ServeHTTP(w, req) }))
+	runtime = fallbackservice.NewRuntime(server, fixtureSurface{}, nil)
+	content := fallbackservice.NewFileContent(fallbackservice.FileStorage{StorageRoot: contentRoot})
+	store := New(db, func(_ *gorm.DB, siteID uint, revision string, targets []fallbackdomain.RuntimeTarget, generation uint64) (fallbackservice.PublicationBinding, error) {
+		return runtime.PrepareStandaloneBinding(siteID, revision, targets, generation, nil)
+	}, content.ReadPublishFile)
+	return runtime, store
+}
+
+type fixtureSurface struct{}
+
+func (fixtureSurface) RegisterPublic(fallbackservice.PublicHandler) (func(), error) {
+	return func() {}, nil
+}
+func (fixtureSurface) ObservationsEnabled() bool         { return false }
+func (fixtureSurface) Observe(publicsurface.Observation) {}

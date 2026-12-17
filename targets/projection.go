@@ -1,54 +1,50 @@
 //go:build !minimal
 
-package fallbackhtml
+package targets
 
 import (
 	"context"
 	"errors"
-	feature "github.com/AviaryDevs/solovey-component-fallback-html/targets"
+
 	"net"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/AviaryDevs/solovey-component-fallback-html/authority"
-	neutral "github.com/AviaryDevs/solovey-ui/componenthost/fallbacktargets"
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
-	fallbackdomain "github.com/AviaryDevs/solovey-ui/components/fallback-html/domain"
-	fallbackservice "github.com/AviaryDevs/solovey-ui/components/fallback-html/service"
-	"gorm.io/gorm"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	fallbackservice "github.com/AviaryDevs/solovey-component-fallback-html/service"
+	neutral "github.com/AviaryDevs/solovey-host/componenthost/fallbacktargets"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
 const (
+	id                      = "fallback-html"
+	SlotsPerTarget          = uint32(4)
 	providerTargetFreshness = 90 * time.Second
 	providerObservationStep = 30 * time.Second
 	providerPressureSlots   = uint32(3)
 )
 
-func (p targetProvider) InventoryV2(ctx context.Context, request neutral.InventoryV2Request) (neutral.InventoryV2Result, *neutral.ProviderContractError) {
+func (Provider) ProviderID() string { return id }
+
+func (p Provider) InventoryV2(ctx context.Context, request neutral.InventoryV2Request) (neutral.InventoryV2Result, *neutral.ProviderContractError) {
 	if err := request.Validate(); err != nil {
 		return neutral.InventoryV2Result{}, providerError(neutral.ProviderErrorInvalid, "inventory_request_invalid")
 	}
 	if err := contextError(ctx); err != nil {
 		return neutral.InventoryV2Result{}, err
 	}
-	if p.db == nil {
+	if p.store == nil {
 		return neutral.InventoryV2Result{}, providerError(neutral.ProviderErrorUnavailable, "provider_database_unavailable")
 	}
 	result := neutral.InventoryV2Result{Targets: []neutral.FallbackTargetV2{}}
-	var sites []fallbackdomain.Site
-	query := p.db.WithContext(ctx).
-		Preload("Targets", func(tx *gorm.DB) *gorm.DB { return tx.Order("id ASC") }).
-		Preload("Publishes", func(tx *gorm.DB) *gorm.DB { return tx.Where("active = ?", true).Order("id ASC") }).
-		Preload("Publishes.Files", func(tx *gorm.DB) *gorm.DB { return tx.Order("public_path ASC, id ASC") }).
-		Preload("Publishes.Redirects", func(tx *gorm.DB) *gorm.DB { return tx.Order("from_path ASC, id ASC") }).
-		Where("enabled = ? AND status = ?", true, "published").Order("id ASC")
-	if err := query.Find(&sites).Error; err != nil {
+	sites, err := p.store.PublishedSites(ctx, true)
+	if err != nil {
 		return neutral.InventoryV2Result{}, providerDatabaseError(ctx)
 	}
 	now := p.providerNow()
-	capacityByTarget, _, capacityErr := authority.GuardingCounts(p.db.WithContext(ctx), id, now)
+	capacityByTarget, _, capacityErr := p.store.GuardingCounts(ctx, now)
 	if capacityErr != nil {
 		result.ReasonCodes = []string{"reservation_authority_invalid"}
 		return result, nil
@@ -59,7 +55,7 @@ func (p targetProvider) InventoryV2(ctx context.Context, request neutral.Invento
 			break
 		}
 		used := capacityByTarget["site:"+strconv.FormatUint(uint64(site.ID), 10)]
-		target, reason, err := p.targetV2FromSite(ctx, p.db.WithContext(ctx), site, now, &used)
+		target, reason, err := p.targetV2FromSite(ctx, p.store, site, now, &used)
 		if err != nil {
 			if contextError(ctx) != nil {
 				return neutral.InventoryV2Result{}, contextError(ctx)
@@ -77,51 +73,51 @@ func (p targetProvider) InventoryV2(ctx context.Context, request neutral.Invento
 	return result, nil
 }
 
-func (p targetProvider) ResolveV2(ctx context.Context, reference neutral.FallbackTargetReferenceV2) (neutral.ResolveV2Result, *neutral.ProviderContractError) {
+func (p Provider) ResolveV2(ctx context.Context, reference neutral.FallbackTargetReferenceV2) (neutral.ResolveV2Result, *neutral.ProviderContractError) {
 	if err := reference.Validate(); err != nil || reference.ProviderID != id {
 		return neutral.ResolveV2Result{}, providerError(neutral.ProviderErrorInvalid, "target_reference_invalid")
 	}
 	if err := contextError(ctx); err != nil {
 		return neutral.ResolveV2Result{}, err
 	}
-	if p.db == nil {
+	if p.store == nil {
 		return neutral.ResolveV2Result{}, providerError(neutral.ProviderErrorUnavailable, "provider_database_unavailable")
 	}
-	target, err := p.resolveTargetV2(ctx, p.db.WithContext(ctx), reference, p.providerNow())
+	target, err := p.resolveTargetV2(ctx, p.store, reference, p.providerNow())
 	if err != nil {
 		return neutral.ResolveV2Result{}, classifyTargetError(ctx, err)
 	}
 	return neutral.ResolveV2Result{Target: target}, nil
 }
 
-func (p targetProvider) Reserve(ctx context.Context, request neutral.ReserveRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
+func (p Provider) Reserve(ctx context.Context, request neutral.ReserveRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
 	if err := request.Validate(); err != nil || request.ExactTargetReference.ProviderID != id {
 		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorInvalid, "reserve_request_invalid")
 	}
-	return p.withReservationWrite(ctx, request.RequestID, authority.RequestRevision(request), func(tx *gorm.DB, now time.Time) (neutral.ProviderTargetReservationV1, error) {
+	return p.withReservationWrite(ctx, request.RequestID, RequestRevision(request), func(tx ReservationStore, now time.Time) (neutral.ProviderTargetReservationV1, error) {
 		target, err := p.resolveTargetV2(ctx, tx, request.ExactTargetReference, now)
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
-		used, err := authority.CountGuardingTarget(tx, id, target.Identity.TargetID, now)
+		used, err := tx.CountGuardingTarget(ctx, target.Identity.TargetID, now)
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
 		if err := neutral.ValidateReservationCapacity(target, used, now); err != nil {
 			return neutral.ProviderTargetReservationV1{}, providerError(neutral.ProviderErrorCapacity, "target_capacity_exhausted")
 		}
-		globalUsed, err := authority.CountAllGuarding(tx, now)
+		globalUsed, err := tx.CountAllGuarding(ctx, now)
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
 		if globalUsed >= neutral.MaxReservationsV2 {
 			return neutral.ProviderTargetReservationV1{}, providerError(neutral.ProviderErrorCapacity, "provider_capacity_exhausted")
 		}
-		reservationID, err := authority.NewOpaqueID("fhr-")
+		reservationID, err := NewOpaqueID("fhr-")
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
-		revision, err := authority.NewOpaqueID("r-")
+		revision, err := NewOpaqueID("r-")
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
@@ -135,25 +131,21 @@ func (p targetProvider) Reserve(ctx context.Context, request neutral.ReserveRequ
 		if err := reservation.ValidateAt(now); err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
-		row, err := authority.EncodeReservation(reservation, now.Unix(), now.Unix())
-		if err != nil {
-			return neutral.ProviderTargetReservationV1{}, err
-		}
-		if err := tx.WithContext(ctx).Create(&row).Error; err != nil {
+		if err := tx.InsertReservation(ctx, reservation, now); err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
 		return reservation, nil
 	})
 }
 
-func (p targetProvider) FenceForMutation(ctx context.Context, request neutral.ReservationMutationRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
+func (p Provider) FenceForMutation(ctx context.Context, request neutral.ReservationMutationRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
 	if err := request.Validate(false); err != nil {
 		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorInvalid, "fence_request_invalid")
 	}
-	return p.transitionReservation(ctx, request.RequestID, authority.RequestRevision(request), request.ReservationID, request.ExpectedRevision, func(current neutral.ProviderTargetReservationV1, now time.Time) (neutral.ProviderTargetReservationV1, error) {
+	return p.transitionReservation(ctx, request.RequestID, RequestRevision(request), request.ReservationID, request.ExpectedRevision, func(current neutral.ProviderTargetReservationV1, now time.Time) (neutral.ProviderTargetReservationV1, error) {
 		next := current
 		next.State = neutral.ReservationMutationPending
-		revision, err := authority.NewOpaqueID("r-")
+		revision, err := NewOpaqueID("r-")
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
@@ -162,16 +154,16 @@ func (p targetProvider) FenceForMutation(ctx context.Context, request neutral.Re
 	})
 }
 
-func (p targetProvider) Activate(ctx context.Context, request neutral.ReservationMutationRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
+func (p Provider) Activate(ctx context.Context, request neutral.ReservationMutationRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
 	if err := request.Validate(true); err != nil {
 		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorInvalid, "activate_request_invalid")
 	}
-	return p.transitionReservation(ctx, request.RequestID, authority.RequestRevision(request), request.ReservationID, request.ExpectedRevision, func(current neutral.ProviderTargetReservationV1, now time.Time) (neutral.ProviderTargetReservationV1, error) {
+	return p.transitionReservation(ctx, request.RequestID, RequestRevision(request), request.ReservationID, request.ExpectedRevision, func(current neutral.ProviderTargetReservationV1, now time.Time) (neutral.ProviderTargetReservationV1, error) {
 		next := current
 		next.State = neutral.ReservationActive
 		next.RenewedAt = now.Unix()
 		next.FreshnessExpiresAt = now.Add(time.Duration(request.FreshnessDurationSecs) * time.Second).Unix()
-		revision, err := authority.NewOpaqueID("r-")
+		revision, err := NewOpaqueID("r-")
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
@@ -180,11 +172,11 @@ func (p targetProvider) Activate(ctx context.Context, request neutral.Reservatio
 	})
 }
 
-func (p targetProvider) Renew(ctx context.Context, request neutral.ReservationMutationRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
+func (p Provider) Renew(ctx context.Context, request neutral.ReservationMutationRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
 	if err := request.Validate(true); err != nil {
 		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorInvalid, "renew_request_invalid")
 	}
-	return p.transitionReservation(ctx, request.RequestID, authority.RequestRevision(request), request.ReservationID, request.ExpectedRevision, func(current neutral.ProviderTargetReservationV1, now time.Time) (neutral.ProviderTargetReservationV1, error) {
+	return p.transitionReservation(ctx, request.RequestID, RequestRevision(request), request.ReservationID, request.ExpectedRevision, func(current neutral.ProviderTargetReservationV1, now time.Time) (neutral.ProviderTargetReservationV1, error) {
 		renewedAt := now.Unix()
 		if renewedAt <= current.RenewedAt {
 			renewedAt = current.RenewedAt + 1
@@ -192,7 +184,7 @@ func (p targetProvider) Renew(ctx context.Context, request neutral.ReservationMu
 		next := current
 		next.RenewedAt = renewedAt
 		next.FreshnessExpiresAt = renewedAt + int64(request.FreshnessDurationSecs)
-		revision, err := authority.NewOpaqueID("r-")
+		revision, err := NewOpaqueID("r-")
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
@@ -201,18 +193,18 @@ func (p targetProvider) Renew(ctx context.Context, request neutral.ReservationMu
 	})
 }
 
-func (p targetProvider) Release(ctx context.Context, request neutral.ReleaseReservationRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
+func (p Provider) Release(ctx context.Context, request neutral.ReleaseReservationRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
 	if err := request.Validate(); err != nil {
 		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorInvalid, "release_request_invalid")
 	}
-	return p.transitionReservation(ctx, request.RequestID, authority.RequestRevision(request), request.ReservationID, request.ExpectedRevision, func(current neutral.ProviderTargetReservationV1, now time.Time) (neutral.ProviderTargetReservationV1, error) {
+	return p.transitionReservation(ctx, request.RequestID, RequestRevision(request), request.ReservationID, request.ExpectedRevision, func(current neutral.ProviderTargetReservationV1, now time.Time) (neutral.ProviderTargetReservationV1, error) {
 		next := current
 		next.State = neutral.ReservationReleased
 		next.ReleasedAt = now.Unix()
 		if next.ReleasedAt < next.RenewedAt {
 			next.ReleasedAt = next.RenewedAt
 		}
-		revision, err := authority.NewOpaqueID("r-")
+		revision, err := NewOpaqueID("r-")
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
@@ -221,101 +213,73 @@ func (p targetProvider) Release(ctx context.Context, request neutral.ReleaseRese
 	})
 }
 
-func (p targetProvider) GetReservation(ctx context.Context, request neutral.GetReservationRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
+func (p Provider) GetReservation(ctx context.Context, request neutral.GetReservationRequestV1) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
 	if strings.TrimSpace(request.ReservationID) == "" || len(request.ReservationID) > neutral.MaxOpaqueIDLengthV2 {
 		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorInvalid, "reservation_id_invalid")
 	}
 	if err := contextError(ctx); err != nil {
 		return neutral.ReservationResultV1{}, err
 	}
-	if p.db == nil {
+	if p.store == nil {
 		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorUnavailable, "provider_database_unavailable")
 	}
-	var row authority.ReservationModel
-	err := p.db.WithContext(ctx).Where("reservation_id = ?", request.ReservationID).First(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	reservation, err := p.store.GetReservation(ctx, request.ReservationID)
+	if errors.Is(err, ErrRecordNotFound) {
 		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorNotFound, "reservation_not_found")
+	}
+	if errors.Is(err, ErrInvalidReservation) {
+		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorInternal, "reservation_record_invalid")
 	}
 	if err != nil {
 		return neutral.ReservationResultV1{}, providerDatabaseError(ctx)
 	}
-	reservation, err := authority.DecodeReservation(row)
-	if err != nil {
-		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorInternal, "reservation_record_invalid")
-	}
 	return neutral.ReservationResultV1{Reservation: reservation}, nil
 }
 
-func (p targetProvider) ListReservations(ctx context.Context, query neutral.ListReservationsQueryV1) (neutral.ListReservationsResultV1, *neutral.ProviderContractError) {
+func (p Provider) ListReservations(ctx context.Context, query neutral.ListReservationsQueryV1) (neutral.ListReservationsResultV1, *neutral.ProviderContractError) {
 	if err := query.Validate(); err != nil || (query.ProviderID != "" && query.ProviderID != id) {
 		return neutral.ListReservationsResultV1{}, providerError(neutral.ProviderErrorInvalid, "reservation_query_invalid")
 	}
 	if err := contextError(ctx); err != nil {
 		return neutral.ListReservationsResultV1{}, err
 	}
-	if p.db == nil {
+	if p.store == nil {
 		return neutral.ListReservationsResultV1{}, providerError(neutral.ProviderErrorUnavailable, "provider_database_unavailable")
 	}
-	db := p.db.WithContext(ctx).Where("provider_id = ?", id)
-	if query.TargetID != "" {
-		db = db.Where("target_id = ?", query.TargetID)
+	reservations, truncated, err := p.store.ListReservations(ctx, query)
+	if errors.Is(err, ErrInvalidReservation) {
+		return neutral.ListReservationsResultV1{}, providerError(neutral.ProviderErrorInternal, "reservation_record_invalid")
 	}
-	if query.HolderID != "" {
-		db = db.Where("holder_id = ?", query.HolderID)
-	}
-	if query.State != "" {
-		db = db.Where("state = ?", string(query.State))
-	}
-	if query.Continuation != "" {
-		db = db.Where("reservation_id > ?", query.Continuation)
-	}
-	var rows []authority.ReservationModel
-	if err := db.Order("reservation_id ASC").Limit(int(query.Limit) + 1).Find(&rows).Error; err != nil {
+	if err != nil {
 		return neutral.ListReservationsResultV1{}, providerDatabaseError(ctx)
 	}
-	result := neutral.ListReservationsResultV1{Reservations: []neutral.ProviderTargetReservationV1{}}
-	if len(rows) > int(query.Limit) {
-		rows = rows[:query.Limit]
-		result.Truncated = true
-	}
-	for _, row := range rows {
-		reservation, err := authority.DecodeReservation(row)
-		if err != nil {
-			return neutral.ListReservationsResultV1{}, providerError(neutral.ProviderErrorInternal, "reservation_record_invalid")
-		}
-		result.Reservations = append(result.Reservations, reservation)
-	}
+	result := neutral.ListReservationsResultV1{Reservations: append([]neutral.ProviderTargetReservationV1{}, reservations...), Truncated: truncated}
 	if result.Truncated && len(result.Reservations) > 0 {
 		result.Continuation = result.Reservations[len(result.Reservations)-1].ReservationID
 	}
 	return result, nil
 }
 
-func (p targetProvider) withReservationWrite(ctx context.Context, requestID, requestRevision string, write func(*gorm.DB, time.Time) (neutral.ProviderTargetReservationV1, error)) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
-	if p.db == nil {
+func (p Provider) withReservationWrite(ctx context.Context, requestID, requestRevision string, write func(ReservationStore, time.Time) (neutral.ProviderTargetReservationV1, error)) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
+	if p.store == nil {
 		return neutral.ReservationResultV1{}, providerError(neutral.ProviderErrorUnavailable, "provider_database_unavailable")
 	}
 	var result neutral.ProviderTargetReservationV1
-	err := authority.WithMutationLockContext(ctx, func() error {
-		if err := ctx.Err(); err != nil {
+	err := p.store.Write(ctx, func(tx ReservationStore) error {
+		replay, found, err := tx.LoadReplay(requestID, requestRevision)
+		if err != nil {
 			return err
 		}
-		return p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			replay, found, err := authority.LoadReplay(tx, requestID, requestRevision)
-			if err != nil {
-				return err
-			}
-			if found {
-				result = replay
-				return nil
-			}
-			now := p.providerNow()
-			result, err = write(tx, now)
-			if err != nil {
-				return err
-			}
-			return authority.SaveReplay(tx, requestID, requestRevision, result, now.Unix())
-		})
+		if found {
+			result = replay
+			return nil
+		}
+		now := p.providerNow()
+		result, err = write(tx, now)
+		if err != nil {
+			return err
+		}
+		return tx.SaveReplay(requestID, requestRevision, result, now)
 	})
 	if err != nil {
 		return neutral.ReservationResultV1{}, classifyReservationError(ctx, err)
@@ -323,13 +287,9 @@ func (p targetProvider) withReservationWrite(ctx context.Context, requestID, req
 	return neutral.ReservationResultV1{Reservation: result}, nil
 }
 
-func (p targetProvider) transitionReservation(ctx context.Context, requestID, requestRevision, reservationID, expectedRevision string, transition func(neutral.ProviderTargetReservationV1, time.Time) (neutral.ProviderTargetReservationV1, error)) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
-	return p.withReservationWrite(ctx, requestID, requestRevision, func(tx *gorm.DB, now time.Time) (neutral.ProviderTargetReservationV1, error) {
-		var row authority.ReservationModel
-		if err := tx.WithContext(ctx).Where("reservation_id = ?", reservationID).First(&row).Error; err != nil {
-			return neutral.ProviderTargetReservationV1{}, err
-		}
-		current, err := authority.DecodeReservation(row)
+func (p Provider) transitionReservation(ctx context.Context, requestID, requestRevision, reservationID, expectedRevision string, transition func(neutral.ProviderTargetReservationV1, time.Time) (neutral.ProviderTargetReservationV1, error)) (neutral.ReservationResultV1, *neutral.ProviderContractError) {
+	return p.withReservationWrite(ctx, requestID, requestRevision, func(tx ReservationStore, now time.Time) (neutral.ProviderTargetReservationV1, error) {
+		current, err := tx.GetReservation(ctx, reservationID)
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
@@ -343,42 +303,30 @@ func (p targetProvider) transitionReservation(ctx context.Context, requestID, re
 		if next.ReservationRevision == "" {
 			return neutral.ProviderTargetReservationV1{}, errors.New("reservation_revision_generation_failed")
 		}
-		updated, err := authority.EncodeReservation(next, row.CreatedAt, now.Unix())
+		changed, err := tx.UpdateReservation(ctx, current, next, now)
 		if err != nil {
 			return neutral.ProviderTargetReservationV1{}, err
 		}
-		write := tx.WithContext(ctx).Model(&authority.ReservationModel{}).
-			Where("reservation_id = ? AND reservation_revision = ?", current.ReservationID, current.ReservationRevision).
-			Select("reservation_revision", "state", "renewed_at", "freshness_expires_at", "released_at", "reason_codes_json", "updated_at").Updates(updated)
-		if write.Error != nil {
-			return neutral.ProviderTargetReservationV1{}, write.Error
-		}
-		if write.RowsAffected != 1 {
+		if !changed {
 			return neutral.ProviderTargetReservationV1{}, providerError(neutral.ProviderErrorConflict, "reservation_revision_stale")
 		}
 		return next, nil
 	})
 }
 
-func (p targetProvider) resolveTargetV2(ctx context.Context, db *gorm.DB, reference neutral.FallbackTargetReferenceV2, now time.Time) (neutral.FallbackTargetV2, error) {
+func (p Provider) resolveTargetV2(ctx context.Context, store TargetReader, reference neutral.FallbackTargetReferenceV2, now time.Time) (neutral.FallbackTargetV2, error) {
 	siteID, ok := parseSiteTargetID(reference.TargetID)
 	if !ok {
 		return neutral.FallbackTargetV2{}, providerError(neutral.ProviderErrorNotFound, "target_not_found")
 	}
-	var site fallbackdomain.Site
-	err := db.WithContext(ctx).
-		Preload("Targets", func(tx *gorm.DB) *gorm.DB { return tx.Order("id ASC") }).
-		Preload("Publishes", func(tx *gorm.DB) *gorm.DB { return tx.Where("active = ?", true).Order("id ASC") }).
-		Preload("Publishes.Files", func(tx *gorm.DB) *gorm.DB { return tx.Order("public_path ASC, id ASC") }).
-		Preload("Publishes.Redirects", func(tx *gorm.DB) *gorm.DB { return tx.Order("from_path ASC, id ASC") }).
-		Where("enabled = ? AND status = ?", true, "published").First(&site, siteID).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	site, err := store.PublishedSite(ctx, siteID)
+	if errors.Is(err, ErrRecordNotFound) {
 		return neutral.FallbackTargetV2{}, providerError(neutral.ProviderErrorNotFound, "target_not_found")
 	}
 	if err != nil {
 		return neutral.FallbackTargetV2{}, err
 	}
-	target, reason, err := p.targetV2FromSite(ctx, db, site, now, nil)
+	target, reason, err := p.targetV2FromSite(ctx, store, site, now, nil)
 	if err != nil {
 		return neutral.FallbackTargetV2{}, err
 	}
@@ -391,7 +339,7 @@ func (p targetProvider) resolveTargetV2(ctx context.Context, db *gorm.DB, refere
 	return target, nil
 }
 
-func (p targetProvider) targetV2FromSite(ctx context.Context, db *gorm.DB, site fallbackdomain.Site, now time.Time, knownUsed *uint32) (neutral.FallbackTargetV2, string, error) {
+func (p Provider) targetV2FromSite(ctx context.Context, store TargetReader, site fallbackdomain.Site, now time.Time, knownUsed *uint32) (neutral.FallbackTargetV2, string, error) {
 	if err := ctx.Err(); err != nil {
 		return neutral.FallbackTargetV2{}, "", err
 	}
@@ -399,14 +347,14 @@ func (p targetProvider) targetV2FromSite(ctx context.Context, db *gorm.DB, site 
 		return neutral.FallbackTargetV2{}, "publish_fact_ambiguous", nil
 	}
 	publish := site.Publishes[0]
-	_, managementReachability, redirectReason := publishedRedirectFacts(publish)
+	_, managementReachability, redirectReason := PublishedRedirectFacts(publish)
 	if managementReachability != hostresources.CapabilityNo {
 		return neutral.FallbackTargetV2{}, redirectReason, nil
 	}
-	target, warnings, err := siteResourceTarget(site)
-	if err != nil || len(warnings) != 0 || len(site.Targets) != 1 {
+	if len(site.Targets) != 1 {
 		return neutral.FallbackTargetV2{}, "runtime_target_ambiguous", nil
 	}
+	target := site.Targets[0]
 	if !strings.EqualFold(target.Kind, "standalone") || !strings.EqualFold(target.Runtime, "gin") || target.RootPath != "/" {
 		return neutral.FallbackTargetV2{}, "runtime_target_unsupported", nil
 	}
@@ -425,8 +373,8 @@ func (p targetProvider) targetV2FromSite(ctx context.Context, db *gorm.DB, site 
 		canonicalAddress = address.To4().String()
 	}
 	observationGeneration := uint64(0)
-	if p.observer != nil {
-		observationGeneration = p.observer.Generation()
+	if p.facts.Observer != nil {
+		observationGeneration = p.facts.Observer.Generation()
 	}
 	protocols := []neutral.ApplicationProtocol{neutral.ApplicationProtocolHTTP11}
 	transportSecurity := neutral.TransportSecurityPlaintext
@@ -436,29 +384,23 @@ func (p targetProvider) targetV2FromSite(ctx context.Context, db *gorm.DB, site 
 		transportSecurity = neutral.TransportSecurityTLS
 		protocols = append(protocols, neutral.ApplicationProtocolHTTP2)
 		mode = "tls"
-		host := canonicalServerName(target.Host)
+		host := CanonicalServerName(target.Host)
 		if host == "" {
 			return neutral.FallbackTargetV2{}, "tls_server_name_invalid", nil
 		}
-		verified := false
-		if p.tlsServerNameVerified != nil {
-			verified = p.tlsServerNameVerified(host)
-		} else if p.runtime != nil {
-			verified = p.runtime.TLSAcceptsServerName(target.Listen, target.Port, host)
-		}
-		if !verified {
+		if p.facts.VerifyServerName == nil || !p.facts.VerifyServerName(target.Listen, target.Port, host) {
 			return neutral.FallbackTargetV2{}, "tls_server_name_unverified", nil
 		}
 		serverNames = append(serverNames, host)
 	}
 	readiness := neutral.ReadinessUnknown
 	healthReasons := []string{"runtime_status_unknown"}
-	if p.observer != nil {
-		observation, observeErr := p.observer.ObserveTarget(ctx, fallbackservice.TargetObservationRequest{
+	if p.facts.Observer != nil {
+		observation, observeErr := p.facts.Observer.ObserveTarget(ctx, fallbackservice.TargetObservationRequest{
 			Resource: fallbackservice.ConfiguredTargetIdentity(site.ID, target), PublicationRevision: publish.Version,
 			ExpectedGeneration: observationGeneration,
 		})
-		if observeErr == nil && observation.Availability == hostresources.CapabilityYes {
+		if observeErr == nil && observationGeneration != 0 && observation.Generation == observationGeneration && observation.Availability == hostresources.CapabilityYes {
 			readiness, healthReasons = neutral.ReadinessReady, nil
 		}
 	}
@@ -468,7 +410,8 @@ func (p targetProvider) targetV2FromSite(ctx context.Context, db *gorm.DB, site 
 	if knownUsed != nil {
 		used = *knownUsed
 	} else {
-		used, err = authority.CountGuardingTarget(db.WithContext(ctx), id, targetID, now)
+		var err error
+		used, err = store.CountGuardingTarget(ctx, targetID, now)
 		if err != nil {
 			return neutral.FallbackTargetV2{}, "", err
 		}
@@ -476,7 +419,7 @@ func (p targetProvider) targetV2FromSite(ctx context.Context, db *gorm.DB, site 
 	capacityState := neutral.CapacityReady
 	capacityReasons := []string(nil)
 	switch {
-	case used >= authority.SlotsPerTarget:
+	case used >= SlotsPerTarget:
 		capacityState = neutral.CapacityExhausted
 		capacityReasons = []string{"reservation_capacity_exhausted"}
 	case used >= providerPressureSlots:
@@ -488,11 +431,11 @@ func (p targetProvider) targetV2FromSite(ctx context.Context, db *gorm.DB, site 
 		Slots          uint32
 		Pressure       uint32
 		RedirectPolicy string
-	}{id, authority.SlotsPerTarget, providerPressureSlots, publishedRedirectPolicyRevision})
+	}{id, SlotsPerTarget, providerPressureSlots, PublishedRedirectPolicyRevision})
 	observed := now.Truncate(providerObservationStep)
 	result, err := neutral.FinalizeFallbackTargetV2(neutral.FallbackTargetV2{
 		Identity: neutral.TargetIdentity{ProviderID: id, TargetID: targetID},
-		Publish:  neutral.PublishFactsV2{Revision: publish.Version, ContentDigest: publishDigestV2(publish)},
+		Publish:  neutral.PublishFactsV2{Revision: publish.Version, ContentDigest: PublishDigestV2(publish)},
 		Endpoint: neutral.EndpointV2{
 			EndpointID: "site:" + strconv.FormatUint(uint64(site.ID), 10) + ":target:" + strconv.FormatUint(uint64(target.ID), 10) + ":" + mode,
 			Network:    hostresources.NetworkTCP, AddressFamily: addressFamily, Address: canonicalAddress,
@@ -501,7 +444,7 @@ func (p targetProvider) targetV2FromSite(ctx context.Context, db *gorm.DB, site 
 			ProxyProtocol: hostresources.CapabilityNo, CanReachManagement: managementReachability,
 		},
 		Health:           neutral.HealthV2{Readiness: readiness, ObservedAt: observed.Unix(), ExpiresAt: observed.Add(providerTargetFreshness).Unix(), ReasonCodes: healthReasons},
-		Capacity:         neutral.CapacityV2{State: capacityState, ReservationSlotsTotal: authority.SlotsPerTarget, ReservationSlotsUsed: used, ObservedAt: observed.Unix(), ExpiresAt: observed.Add(providerTargetFreshness).Unix(), ReasonCodes: capacityReasons},
+		Capacity:         neutral.CapacityV2{State: capacityState, ReservationSlotsTotal: SlotsPerTarget, ReservationSlotsUsed: used, ObservedAt: observed.Unix(), ExpiresAt: observed.Add(providerTargetFreshness).Unix(), ReasonCodes: capacityReasons},
 		ProviderRevision: providerRevision, Source: "fallback-html-runtime", ConfidenceBP: 10000,
 	})
 	if err != nil {
@@ -510,9 +453,9 @@ func (p targetProvider) targetV2FromSite(ctx context.Context, db *gorm.DB, site 
 	return result, "", nil
 }
 
-func (p targetProvider) providerNow() time.Time {
-	if p.now != nil {
-		return p.now().UTC()
+func (p Provider) providerNow() time.Time {
+	if p.facts.Now != nil {
+		return p.facts.Now().UTC()
 	}
 	return time.Now().UTC()
 }
@@ -591,7 +534,7 @@ func classifyReservationError(ctx context.Context, err error) *neutral.ProviderC
 	if contextError(ctx) != nil {
 		return contextError(ctx)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ErrRecordNotFound) {
 		return providerError(neutral.ProviderErrorNotFound, "reservation_not_found")
 	}
 	message := err.Error()
@@ -610,5 +553,3 @@ func classifyReservationError(ctx context.Context, err error) *neutral.ProviderC
 		return providerDatabaseError(ctx)
 	}
 }
-
-var canonicalServerName = feature.CanonicalServerName

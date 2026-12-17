@@ -1,6 +1,6 @@
 //go:build !minimal
 
-package fallbackhtml
+package targets
 
 import (
 	"context"
@@ -9,32 +9,31 @@ import (
 	"strconv"
 	"strings"
 
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
-	fallbackdomain "github.com/AviaryDevs/solovey-ui/components/fallback-html/domain"
-	fallbackservice "github.com/AviaryDevs/solovey-ui/components/fallback-html/service"
-	"gorm.io/gorm"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	fallbackservice "github.com/AviaryDevs/solovey-component-fallback-html/service"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
-type publicSiteResourceContributor struct{ db *gorm.DB }
+// PublicSiteResources projects only published component resources. The optional
+// legacy target resolver supplies the current web listener for old site rows.
+type PublicSiteResources struct {
+	ReadSites       func(context.Context) ([]fallbackdomain.Site, error)
+	LegacyWebTarget func(context.Context) (fallbackservice.TargetView, error)
+}
 
-func (publicSiteResourceContributor) Owner() string { return id }
+func (PublicSiteResources) Owner() string { return id }
 
-func (c publicSiteResourceContributor) ListProtectableResources(ctx context.Context) ([]hostresources.ProtectableResource, error) {
-	if c.db == nil {
+func (c PublicSiteResources) ListProtectableResources(ctx context.Context) ([]hostresources.ProtectableResource, error) {
+	if c.ReadSites == nil {
 		return nil, fmt.Errorf("fallback-html database is unavailable")
 	}
-	var sites []fallbackdomain.Site
-	err := c.db.WithContext(ctx).
-		Preload("Targets", func(tx *gorm.DB) *gorm.DB { return tx.Order("id ASC") }).
-		Where("enabled = ? AND status = ?", true, "published").
-		Order("id ASC").
-		Find(&sites).Error
+	sites, err := c.ReadSites(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list published fallback sites: %w", err)
 	}
 	result := make([]hostresources.ProtectableResource, 0, len(sites))
 	for _, site := range sites {
-		target, warnings, err := siteResourceTarget(site)
+		target, warnings, err := c.siteResourceTarget(ctx, site)
 		if err != nil {
 			return nil, fmt.Errorf("resolve public site %d target: %w", site.ID, err)
 		}
@@ -43,7 +42,7 @@ func (c publicSiteResourceContributor) ListProtectableResources(ctx context.Cont
 	return result, nil
 }
 
-func siteResourceTarget(site fallbackdomain.Site) (fallbackdomain.RuntimeTarget, []string, error) {
+func (c PublicSiteResources) siteResourceTarget(ctx context.Context, site fallbackdomain.Site) (fallbackdomain.RuntimeTarget, []string, error) {
 	if len(site.Targets) > 0 {
 		targets := append([]fallbackdomain.RuntimeTarget(nil), site.Targets...)
 		sort.Slice(targets, func(i, j int) bool { return targets[i].ID < targets[j].ID })
@@ -53,7 +52,10 @@ func siteResourceTarget(site fallbackdomain.Site) (fallbackdomain.RuntimeTarget,
 		}
 		return targets[0], warnings, nil
 	}
-	current, err := fallbackservice.BackendHostFacts().CurrentWebTarget(context.Background())
+	if c.LegacyWebTarget == nil {
+		return fallbackdomain.RuntimeTarget{}, nil, fmt.Errorf("current web target is unavailable")
+	}
+	current, err := c.LegacyWebTarget(ctx)
 	if err != nil {
 		return fallbackdomain.RuntimeTarget{}, nil, err
 	}
@@ -107,7 +109,7 @@ func publicSiteResource(site fallbackdomain.Site, target fallbackdomain.RuntimeT
 		},
 		Warnings: warnings,
 	}
-	resource.Identity = hostresources.LocalConfiguredIdentity(resource)
+	resource.Identity = hostresources.LocalConfiguredIdentity(resource.ConfiguredResource())
 	return resource
 }
 

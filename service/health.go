@@ -3,6 +3,8 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,7 +28,18 @@ type runtimeProbe struct {
 }
 
 func (s *Service) RuntimeHealth() RuntimeHealth {
-	reserved, err := s.reservedPaths()
+	return s.runtime.HealthForHost(s.hostFacts)
+}
+
+// HealthForHost checks a shared listener without opening a database connection.
+func (r *Runtime) HealthForHost(facts HostFacts) RuntimeHealth {
+	var reserved []string
+	var err error
+	if facts == nil {
+		err = errors.New("host facts are unavailable")
+	} else {
+		reserved, err = facts.ReservedPaths(context.Background())
+	}
 	adminBasePath := ""
 	if len(reserved) > 0 {
 		adminBasePath = reserved[0]
@@ -34,7 +47,7 @@ func (s *Service) RuntimeHealth() RuntimeHealth {
 	if strings.TrimSpace(adminBasePath) == "" {
 		adminBasePath = "/app/"
 	}
-	report := s.runtime.Health(publicsurface.Context{AdminBasePath: adminBasePath})
+	report := r.Health(publicsurface.Context{AdminBasePath: adminBasePath})
 	if err != nil {
 		report.addIssue("panel web path is unavailable")
 		report.OK = false

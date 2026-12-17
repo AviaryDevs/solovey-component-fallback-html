@@ -1,6 +1,6 @@
 //go:build !minimal
 
-package fallbackhtml
+package targets
 
 import (
 	"context"
@@ -9,34 +9,37 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/AviaryDevs/solovey-component-fallback-html/authority"
-	neutral "github.com/AviaryDevs/solovey-ui/componenthost/fallbacktargets"
-	componenthealth "github.com/AviaryDevs/solovey-ui/componenthost/health"
-	fallbackapi "github.com/AviaryDevs/solovey-ui/components/fallback-html/api"
-	fallbackservice "github.com/AviaryDevs/solovey-ui/components/fallback-html/service"
-	"gorm.io/gorm"
+	neutral "github.com/AviaryDevs/solovey-host/componenthost/fallbacktargets"
 )
 
-func fallbackProviderStatus(ctx context.Context, db *gorm.DB, runtime *fallbackservice.Runtime, siteID uint, now time.Time) (fallbackapi.ProviderStatusView, error) {
+// ReservationStatus identifies a decoded row or an invalid authority record.
+// Corrupt rows must remain guarding until explicitly reconciled.
+type ReservationStatus struct {
+	Reservation neutral.ProviderTargetReservationV1
+	Corrupt     bool
+}
+
+// Status projects the feature status without exposing reservation payloads.
+func (p Provider) Status(ctx context.Context, siteID uint, now time.Time, read func(context.Context, string) ([]ReservationStatus, error)) (ProviderStatusView, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if db == nil || siteID == 0 {
-		return fallbackapi.ProviderStatusView{}, errors.New("provider status is unavailable")
+	if p.store == nil || read == nil || siteID == 0 {
+		return ProviderStatusView{}, errors.New("provider status is unavailable")
 	}
 	targetID := "site:" + strconv.FormatUint(uint64(siteID), 10)
-	view := fallbackapi.ProviderStatusView{
+	view := ProviderStatusView{
 		TargetID:           targetID,
 		EndpointMode:       "UNKNOWN",
 		Readiness:          "UNKNOWN",
 		HealthFreshness:    "UNKNOWN",
 		CapacityState:      "UNKNOWN",
-		CapacitySlotsTotal: authority.SlotsPerTarget,
-		Reservations:       []fallbackapi.ProviderReservationStateView{},
+		CapacitySlotsTotal: SlotsPerTarget,
+		Reservations:       []ProviderReservationStateView{},
 		ReasonCodes:        []string{},
 	}
-	provider := targetProvider{db: db, runtime: runtime, observer: targetResourceObserver{runtime: runtime, health: componenthealth.Default}, now: func() time.Time { return now }}
-	inventory, providerErr := provider.InventoryV2(ctx, neutral.InventoryV2Request{Limit: neutral.MaxTargetsV2})
+	p.facts.Now = func() time.Time { return now }
+	inventory, providerErr := p.InventoryV2(ctx, neutral.InventoryV2Request{Limit: neutral.MaxTargetsV2})
 	if providerErr != nil {
 		view.ReasonCodes = append(view.ReasonCodes, providerErr.ReasonCode)
 	} else {
@@ -64,23 +67,19 @@ func fallbackProviderStatus(ctx context.Context, db *gorm.DB, runtime *fallbacks
 	if view.Readiness == "UNKNOWN" {
 		view.ReasonCodes = append(view.ReasonCodes, "target_not_published_or_ready")
 	}
-	var rows []authority.ReservationModel
-	if db.Migrator().HasTable(&authority.ReservationModel{}) {
-		if err := db.WithContext(ctx).Where("provider_id = ? AND target_id = ?", authority.ProviderID, targetID).
-			Order("reservation_id ASC").Find(&rows).Error; err != nil {
-			return fallbackapi.ProviderStatusView{}, err
-		}
+	rows, err := read(ctx, targetID)
+	if err != nil {
+		return ProviderStatusView{}, err
 	}
 	counts := map[string]int{}
 	for _, row := range rows {
-		reservation, err := authority.DecodeReservation(row)
-		if err != nil {
+		if row.Corrupt {
 			view.InUse = true
 			view.ReconcileRequired = true
 			view.ReasonCodes = append(view.ReasonCodes, "reservation_authority_invalid")
 			continue
 		}
-		status := reservation.Status(now)
+		status := row.Reservation.Status(now)
 		if !status.BlocksMutation {
 			continue
 		}
@@ -97,7 +96,7 @@ func fallbackProviderStatus(ctx context.Context, db *gorm.DB, runtime *fallbacks
 	}
 	sort.Strings(states)
 	for _, state := range states {
-		view.Reservations = append(view.Reservations, fallbackapi.ProviderReservationStateView{State: state, Count: counts[state]})
+		view.Reservations = append(view.Reservations, ProviderReservationStateView{State: state, Count: counts[state]})
 	}
 	sort.Strings(view.ReasonCodes)
 	view.ReasonCodes = compactProviderReasons(view.ReasonCodes)

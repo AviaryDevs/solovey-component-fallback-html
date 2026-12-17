@@ -1,13 +1,13 @@
 //go:build !minimal
 
-package fallbackhtml
+package repository
 
 import (
 	"path/filepath"
 	"testing"
 
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
-	fallbackdomain "github.com/AviaryDevs/solovey-ui/components/fallback-html/domain"
+	fallbackdomain "github.com/AviaryDevs/solovey-component-fallback-html/domain"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -35,7 +35,7 @@ func TestPublicSiteResourceContributorPublishesOnlyActiveSites(t *testing.T) {
 	if err := db.Create(&fallbackdomain.Site{Name: "Draft", Enabled: true, Status: "draft"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	items, err := (publicSiteResourceContributor{db: db}).ListProtectableResources(t.Context())
+	items, err := NewPublicSiteResources(db, nil).ListProtectableResources(t.Context())
 	if err != nil || len(items) != 1 {
 		t.Fatalf("ListProtectableResources: items=%#v err=%v", items, err)
 	}
