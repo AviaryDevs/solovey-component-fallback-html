@@ -4,15 +4,13 @@ package authority
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/AviaryDevs/solovey-component-fallback-html/targets"
 	neutral "github.com/AviaryDevs/solovey-host/componenthost/fallbacktargets"
 	"gorm.io/gorm"
 )
@@ -21,7 +19,7 @@ const (
 	ProviderID             = "fallback-html"
 	ReservationTable       = "fallback_html_target_reservations"
 	ReservationReplayTable = "fallback_html_target_reservation_requests"
-	SlotsPerTarget         = uint32(4)
+	SlotsPerTarget         = targets.SlotsPerTarget
 	MaxBlockedIDs          = 16
 )
 
@@ -126,19 +124,8 @@ func WithMutationLockContext(ctx context.Context, fn func() error) error {
 	return fn()
 }
 
-func NewOpaqueID(prefix string) (string, error) {
-	var value [16]byte
-	if _, err := rand.Read(value[:]); err != nil {
-		return "", err
-	}
-	return prefix + hex.EncodeToString(value[:]), nil
-}
-
-func RequestRevision(value any) string {
-	payload, _ := json.Marshal(value)
-	sum := sha256.Sum256(payload)
-	return hex.EncodeToString(sum[:])
-}
+func NewOpaqueID(prefix string) (string, error) { return targets.NewOpaqueID(prefix) }
+func RequestRevision(value any) string          { return targets.RequestRevision(value) }
 
 func EncodeReservation(reservation neutral.ProviderTargetReservationV1, createdAt, updatedAt int64) (ReservationModel, error) {
 	reservation.ReasonCodes = canonicalReasons(reservation.ReasonCodes)
